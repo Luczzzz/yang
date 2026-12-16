@@ -458,6 +458,7 @@ test('重新评估改为无需形成任务时保留先前评估，并逐项决�
 
 test('重新评估不自动变更任务状态，改判为形成任务时保留先前评估并创建新任务', () => {
   const db = database()
+  const baselineTasks = db.workflow!.tasks.length
   const flow = workflow(db, admin)
   const alert = freshAlert(db, 'reassess-keep')
   const created = flow.evaluateAlert(
@@ -500,7 +501,7 @@ test('重新评估不自动变更任务状态，改判为形成任务时保留�
   assert.equal(changed.tasks.length, 1)
   assert.deepEqual(changed.alert.evaluations[2].taskIds, [changed.tasks[0].id])
   assert.equal(changed.tasks[0].alertId, alert.id)
-  assert.equal(db.workflow!.tasks.length, 2)
+  assert.equal(db.workflow!.tasks.length, baselineTasks + 2)
   assert.equal(task.state, '待分派')
 
   const finished = freshAlert(db, 'reassess-finished')
@@ -546,6 +547,7 @@ test('重新评估不自动变更任务状态，改判为形成任务时保留�
 
 test('平台管理员可在初始评估后补建任务并记录原因，既有评估与任务历史保留', () => {
   const db = database()
+  const baselineTasks = db.workflow!.tasks.length
   const flow = workflow(db, admin)
   const alert = freshAlert(db, 'add-task')
   assert.throws(
@@ -578,7 +580,7 @@ test('平台管理员可在初始评估后补建任务并记录原因，既有�
       flow.addTask(alert.id, { ...taskInput('补建任务'), title: ' ' }, '补充', '2026-12-16 09:20'),
     /标题/
   )
-  assert.equal(db.workflow!.tasks.length, 1)
+  assert.equal(db.workflow!.tasks.length, baselineTasks + 1)
 
   const added = flow.addTask(
     alert.id,
@@ -599,7 +601,7 @@ test('平台管理员可在初始评估后补建任务并记录原因，既有�
   assert.deepEqual(alert.evaluations, originalEvaluation)
   assert.equal(alert.evaluations.length, 1)
   assert.deepEqual(first.history, originalHistory)
-  assert.equal(db.workflow!.tasks.length, 2)
+  assert.equal(db.workflow!.tasks.length, baselineTasks + 2)
   assert.equal(first.alertId, alert.id)
 })
 
@@ -711,6 +713,8 @@ test('合并拆分、改判、补建任务与来源变更关系和历史持久�
   const storage = memory()
   const first = repository(storage)
   const db = first.load()
+  const baselineAlerts = db.workflow!.alerts.length
+  const baselineTasks = db.workflow!.tasks.length
   const person = db.rows.find((row) => row.kind === 'person' && row.active)!
   let mainId = ''
   let duplicateId = ''
@@ -798,8 +802,8 @@ test('合并拆分、改判、补建任务与来源变更关系和历史持久�
   })
 
   const reloaded = repository(storage).load()
-  assert.equal(reloaded.workflow?.alerts.length, 2)
-  assert.equal(reloaded.workflow?.tasks.length, 3)
+  assert.equal(reloaded.workflow?.alerts.length, baselineAlerts + 2)
+  assert.equal(reloaded.workflow?.tasks.length, baselineTasks + 3)
   const main = reloaded.workflow!.alerts.find((item) => item.id === mainId)!
   const duplicate = reloaded.workflow!.alerts.find((item) => item.id === duplicateId)!
   assert.deepEqual(main.mergedAlertIds, [])
@@ -845,9 +849,10 @@ test('合并拆分、改判、补建任务与来源变更关系和历史持久�
   assert.ok(reloaded.workflow!.notifications!.some((item) => item.type === '来源记录更正'))
 
   const restored = first.reset()
-  assert.equal(restored.workflow?.alerts.length, 0)
-  assert.equal(restored.workflow?.tasks.length, 0)
-  assert.equal(repository(storage).load().workflow?.alerts.length, 0)
+  assert.equal(restored.workflow?.alerts.length, baselineAlerts)
+  assert.equal(restored.workflow?.tasks.length, baselineTasks)
+  assert.ok(!restored.workflow!.alerts.some((item) => item.id === mainId))
+  assert.equal(repository(storage).load().workflow?.alerts.length, baselineAlerts)
 })
 
 test('仓储加载时校验合并关系、任务归属历史与来源变更记录', () => {

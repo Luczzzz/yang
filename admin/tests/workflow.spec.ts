@@ -24,6 +24,7 @@ function memory() {
 
 test('每条来源记录分别形成预警并保留来源信息，不自动合并', () => {
   const db = database()
+  const before = db.workflow?.alerts.length ?? 0
   const flow = workflow(db, admin)
   const first = flow.registerAlert(
     {
@@ -50,7 +51,7 @@ test('每条来源记录分别形成预警并保留来源信息，不自动合�
   assert.equal(first.identityStatus, '待核实')
   assert.equal(first.personId, null)
   assert.notEqual(first.id, second.id)
-  assert.equal(db.workflow?.alerts.length, 2)
+  assert.equal(db.workflow?.alerts.length, before + 2)
   assert.equal(flow.getAlert(first.id).source.recordId, 'SR-001')
   assert.throws(() => workflow(db, unitAdmin).getAlert(first.id), /平台管理员/)
   assert.throws(
@@ -66,6 +67,7 @@ test('每条来源记录分别形成预警并保留来源信息，不自动合�
 
 test('仅平台管理员可以执行平台工作流操作', () => {
   const db = database()
+  const before = db.workflow?.alerts.length ?? 0
   const attempt = (actor: Actor) =>
     workflow(db, actor).registerAlert({
       source: { department: '县公安局', recordId: `SR-${actor.role}` },
@@ -74,7 +76,7 @@ test('仅平台管理员可以执行平台工作流操作', () => {
     })
   assert.throws(() => attempt(unitAdmin), /平台管理员/)
   assert.throws(() => attempt(responsible), /平台管理员/)
-  assert.equal(db.workflow?.alerts.length ?? 0, 0)
+  assert.equal(db.workflow?.alerts.length ?? 0, before)
 })
 
 test('未匹配身份的预警进入待核实并可关联人员、结束为身份无法确认及重新打开核实', () => {
@@ -221,6 +223,7 @@ test('平台管理员记录评估结论，无需形成任务必须填写说明�
 test('形成任务评估必须至少创建一项任务，并记录每项任务的标题、办理要求、分管单位和截止时间', () => {
   const db = database()
   const person = db.rows.find((row) => row.kind === 'person' && row.active)!
+  const tasksBefore = db.workflow?.tasks.length ?? 0
   const flow = workflow(db, admin)
   const alert = flow.registerAlert(
     {
@@ -262,7 +265,7 @@ test('形成任务评估必须至少创建一项任务，并记录每项任务�
     /截止时间/
   )
   assert.equal(alert.evaluations.length, 0)
-  assert.equal(db.workflow?.tasks.length ?? 0, 0)
+  assert.equal(db.workflow?.tasks.length ?? 0, tasksBefore)
   const result = flow.evaluateAlert(
     alert.id,
     {
@@ -391,6 +394,8 @@ test('仓储保存并重新加载预警、任务、来源与操作历史，并�
   const storage = memory()
   const first = repository(storage)
   const db = first.load()
+  const baselineAlerts = db.workflow!.alerts.length
+  const baselineTasks = db.workflow!.tasks.length
   const person = db.rows.find((row) => row.kind === 'person' && row.active)!
   first.change((current) => {
     const flow = workflow(current, admin)
@@ -446,8 +451,8 @@ test('仓储保存并重新加载预警、任务、来源与操作历史，并�
 
   const second = repository(storage)
   const reloaded = second.load()
-  assert.equal(reloaded.workflow?.alerts.length, 2)
-  assert.equal(reloaded.workflow?.tasks.length, 2)
+  assert.equal(reloaded.workflow?.alerts.length, baselineAlerts + 2)
+  assert.equal(reloaded.workflow?.tasks.length, baselineTasks + 2)
   const alert = reloaded.workflow!.alerts.find((item) => item.source.recordId === 'SR-P-1')!
   assert.equal(alert.source.department, '县人民医院')
   assert.equal(alert.personId, person.id)
@@ -466,17 +471,17 @@ test('仓储保存并重新加载预警、任务、来源与操作历史，并�
     other.verificationHistory.map((item) => item.action),
     ['登记预警', '身份无法确认', '重新打开核实']
   )
-  const tasks = reloaded.workflow!.tasks
+  const tasks = reloaded.workflow!.tasks.filter((task) => task.alertId === alert.id)
   assert.deepEqual(
     tasks.map((task) => task.state),
     ['待分派', '待分派']
   )
-  assert.ok(tasks.every((task) => task.alertId === alert.id))
 
   const restored = first.reset()
-  assert.equal(restored.workflow?.alerts.length, 0)
-  assert.equal(restored.workflow?.tasks.length, 0)
-  assert.equal(repository(storage).load().workflow?.alerts.length, 0)
+  assert.equal(restored.workflow?.alerts.length, baselineAlerts)
+  assert.equal(restored.workflow?.tasks.length, baselineTasks)
+  assert.ok(!restored.workflow!.alerts.some((item) => item.source.recordId === 'SR-P-1'))
+  assert.equal(repository(storage).load().workflow?.alerts.length, baselineAlerts)
 })
 
 test('仓储加载时拒绝格式错误或状态组合非法的预警和任务数据', () => {

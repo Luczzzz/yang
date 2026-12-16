@@ -68,7 +68,7 @@ function prepareTask(db = database(), unit = '县公安局') {
 }
 
 test('新任务待分派，本单位管理员指派责任人后进入办理中并通知责任人和单位管理员', () => {
-  const { db, flow, task } = prepareTask()
+  const { db, task } = prepareTask()
   const unitAdmin = actorOf(staffOf('unit_admin', '县公安局'))
   const otherAdmin = actorOf(staffOf('unit_admin', '县教育局'))
   const responsible = staffOf('responsible', '县公安局')
@@ -140,7 +140,10 @@ test('新任务待分派，本单位管理员指派责任人后进入办理中�
     /责任人/
   )
   assert.throws(
-    () => workflow(fresh.db, actorOf(responsible)).assignTask(fresh.task.id, { assigneeId: responsible.id }),
+    () =>
+      workflow(fresh.db, actorOf(responsible)).assignTask(fresh.task.id, {
+        assigneeId: responsible.id
+      }),
     /管理员|权限|指派/
   )
   assert.equal(fresh.task.state, '待分派')
@@ -171,7 +174,10 @@ test('单位没有管理员时平台管理员可代为指派并记录原因', ()
   const notification = db.workflow!.notifications!.at(-1)!
   assert.ok(notification.recipientIds.includes(responsible.id))
   assert.ok(notification.recipientIds.includes(admin.id))
-  assert.equal(flow.getAlert(db.workflow!.alerts[0].id).id, flow.getAlert(db.workflow!.alerts[0].id).id)
+  assert.equal(
+    flow.getAlert(db.workflow!.alerts[0].id).id,
+    flow.getAlert(db.workflow!.alerts[0].id).id
+  )
 })
 
 test('责任人提交反馈后进入待审核，单位管理员审核通过后办结并留存记录', () => {
@@ -270,8 +276,7 @@ test('责任人提交反馈后进入待审核，单位管理员审核通过后�
   assert.equal(doneNotice.type, '任务办结')
   assert.ok(doneNotice.recipientIds.includes(responsible.id))
   assert.throws(
-    () =>
-      workflow(db, unitAdmin).reviewTask(task.id, { decision: '通过' }, '2026-12-16 12:20'),
+    () => workflow(db, unitAdmin).reviewTask(task.id, { decision: '通过' }, '2026-12-16 12:20'),
     /待审核|状态/
   )
   assert.throws(
@@ -405,6 +410,7 @@ test('任务派发、反馈与审核记录持久化，重置恢复演示人员�
   const storage = memory()
   const first = repository(storage)
   const db = first.load()
+  const seededTaskCount = db.workflow!.tasks.length
   const person = db.rows.find((row) => row.kind === 'person' && row.active)!
   let taskId = ''
   first.change((current) => {
@@ -435,13 +441,21 @@ test('任务派发、反馈与审核记录持久化，重置恢复演示人员�
     ).tasks[0].id
     const unitAdmin = actorOf(staffOf('unit_admin', '县公安局'))
     const responsible = actorOf(staffOf('responsible', '县公安局'))
-    workflow(current, unitAdmin).assignTask(taskId, { assigneeId: responsible.id }, '2026-12-16 10:00')
+    workflow(current, unitAdmin).assignTask(
+      taskId,
+      { assigneeId: responsible.id },
+      '2026-12-16 10:00'
+    )
     workflow(current, responsible).submitResponse(
       taskId,
       { explanation: '第一轮', result: '已完成' },
       '2026-12-16 11:00'
     )
-    workflow(current, unitAdmin).reviewTask(taskId, { decision: '退回', comment: '补充材料' }, '2026-12-16 12:00')
+    workflow(current, unitAdmin).reviewTask(
+      taskId,
+      { decision: '退回', comment: '补充材料' },
+      '2026-12-16 12:00'
+    )
     workflow(current, responsible).submitResponse(
       taskId,
       { explanation: '第二轮', result: '已完成' },
@@ -459,11 +473,14 @@ test('任务派发、反馈与审核记录持久化，重置恢复演示人员�
     task.history.map((item) => item.action),
     ['创建任务', '指派责任人', '提交反馈', '审核退回', '提交反馈', '审核通过']
   )
-  assert.ok(reloaded.workflow!.staff!.some((item) => item.id === staffOf('responsible', '县公安局').id))
+  assert.ok(
+    reloaded.workflow!.staff!.some((item) => item.id === staffOf('responsible', '县公安局').id)
+  )
   assert.ok(reloaded.workflow!.notifications!.length >= 5)
 
   const restored = first.reset()
-  assert.equal(restored.workflow?.tasks.length, 0)
+  assert.equal(restored.workflow?.tasks.length, seededTaskCount)
+  assert.ok(!restored.workflow!.tasks.some((item) => item.id === taskId))
   assert.ok(restored.workflow?.staff?.some((item) => item.id === 'admin-1'))
 
   const key = [...storage.values.keys()][0]
