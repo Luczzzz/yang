@@ -1,5 +1,10 @@
 # Alert task workflow map
 
+## Notes
+
+- UI cutover notes: `/tmp/yang-alert-task-workflow/ui-cutover-notes.md`.
+- Combined tickets 01–04: 44 tests pass; Vue/TypeScript check passes.
+
 ## Context pointers
 
 - Spec: `/home/luc078500/projects/yang/.scratch/alert-task-workflow/spec.md`
@@ -13,6 +18,13 @@
 - Model/seed: `admin/src/business/model.ts`, `admin/src/business/seed.ts`
 - Current demo UI: `admin/src/views/business/`
 - Storage key: `yangguang-mumiao:admin:v1` (to be versioned on workflow cutover)
+- 03: [task changes](issues/03-task-changes-and-follow-up.md), merge `b209500`; reassignment, extensions, cancellation, configurable reminders, follow-up and related-task operations.
+- 04: [alert merge/reassessment](issues/04-alert-merge-split-and-reassessment.md), merge `4051989`; retained source/evaluation/merge histories, per-task split/cancellation decisions and upstream source-change notices.
+
+## Frontier
+
+- 01, 02, 03, 04: resolved at the business seam.
+- 05: claimed; worktree `/tmp/yang-alert-task-05`, branch `feat/alert-task-05`, base `4051989`.
 
 ## Decisions so far
 
