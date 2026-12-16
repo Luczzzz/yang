@@ -1,0 +1,1613 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>阳光沐苗智能管控应用</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>document.documentElement.classList.toggle('noanim', /noanim/.test(location.search));</script>
+<style>
+/* ================= 基础与缩放 ================= */
+:root{
+  --blue:#1890FF; --cyan:#36CFC9; --gold:#FFD666; --gold2:#FAAD14;
+  --t-main:#EAF7FF; --t-title:#DDF5FF; --t-sub:#8FB6D9; --t-num:#63D8FF;
+  --bd:rgba(24,144,255,.42); --bd-soft:rgba(24,144,255,.26);
+  --panel-bg:rgba(4,31,58,.72);
+  --mini-bg:rgba(10,42,80,.55);
+  --font:"Source Han Sans CN","Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif;
+  --num:"Bahnschrift","DIN Alternate","Segoe UI",Arial,sans-serif;
+}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0a1628;font-family:var(--font);color:var(--t-main);}
+#dashboard{
+  position:absolute;left:50%;top:50%;width:1920px;height:1080px;
+  transform:translate(-50%,-50%);transform-origin:center center;
+  display:flex;flex-direction:column;padding:10px 20px 16px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(20,92,160,.22), transparent 42%),
+    radial-gradient(circle at 8% 62%, rgba(24,144,255,.06), transparent 36%),
+    radial-gradient(circle at 92% 62%, rgba(53,207,201,.05), transparent 36%),
+    linear-gradient(180deg,#0a1628 0%,#0c1c30 52%,#0d2137 100%);
+}
+#dashboard::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:
+    linear-gradient(rgba(24,144,255,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(24,144,255,.035) 1px,transparent 1px);
+  background-size:40px 40px;
+}
+.noanim *{animation:none!important;transition:none!important}
+
+/* ================= 顶部标题 ================= */
+.hd{flex:none;height:84px;position:relative;display:flex;align-items:center;justify-content:center;}
+.hd::after{
+  content:"";position:absolute;left:0;right:0;bottom:-2px;height:2px;
+  background:linear-gradient(90deg,transparent,rgba(24,144,255,.45) 16%,rgba(94,213,255,.85) 50%,rgba(24,144,255,.45) 84%,transparent);
+}
+.hd-title{display:flex;align-items:center;gap:18px;}
+.hd-title .t-ic{width:52px;height:52px;color:#4FA8FF;filter:drop-shadow(0 0 10px rgba(58,140,255,.75));}
+.hd-title h1{
+  margin:0;font-size:44px;font-weight:700;letter-spacing:6px;margin-right:-6px;
+  font-family:"优设标题黑","Source Han Sans CN","Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif;
+  background:linear-gradient(180deg,#CFE6FF 0%,#7FB9FF 46%,#3B8AE8 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 14px rgba(58,140,255,.55));
+}
+.hd-deco{position:absolute;top:50%;transform:translateY(-50%);width:430px;height:26px;}
+.hd-deco.left{right:calc(50% + 300px);}
+.hd-deco.right{left:calc(50% + 300px);}
+.hd-deco.right svg{transform:scaleX(-1);}
+.hd-clock{
+  position:absolute;right:28px;top:50%;transform:translateY(-50%);
+  display:flex;align-items:center;gap:9px;color:#BCD9F2;font-size:19px;
+  font-family:var(--num);letter-spacing:1px;text-shadow:0 0 8px rgba(60,160,255,.35);
+}
+.hd-clock .ic{width:19px;height:19px;color:#5CD5FF;}
+
+/* ================= 卡片公共 ================= */
+.panel,.basic-panel,.business-column{position:relative;}
+.panel{
+  background:var(--panel-bg);border:1px solid var(--bd);border-radius:8px;
+  box-shadow:inset 0 0 20px rgba(24,144,255,.08),0 0 8px rgba(24,144,255,.12);
+  animation:breathe 3.8s ease-in-out infinite;
+  display:flex;flex-direction:column;min-height:0;padding:6px 12px 8px;
+}
+.business-column:nth-child(2) .panel{animation-delay:1.2s;}
+.business-column:nth-child(3) .panel{animation-delay:2.3s;}
+@keyframes breathe{
+  0%,100%{box-shadow:inset 0 0 20px rgba(24,144,255,.08),0 0 8px rgba(24,144,255,.12);}
+  50%{box-shadow:inset 0 0 26px rgba(24,144,255,.14),0 0 14px rgba(24,144,255,.26);}
+}
+/* 四角科技装饰（JS 注入 .crn） */
+.crn{position:absolute;width:13px;height:13px;pointer-events:none;filter:drop-shadow(0 0 3px rgba(92,213,255,.55));}
+.crn.tl{top:-1px;left:-1px;border-top:2px solid #5CD5FF;border-left:2px solid #5CD5FF;}
+.crn.tr{top:-1px;right:-1px;border-top:2px solid #5CD5FF;border-right:2px solid #5CD5FF;}
+.crn.bl{bottom:-1px;left:-1px;border-bottom:2px solid #5CD5FF;border-left:2px solid #5CD5FF;}
+.crn.br{bottom:-1px;right:-1px;border-bottom:2px solid #5CD5FF;border-right:2px solid #5CD5FF;}
+.business-column > .crn{width:20px;height:20px;}
+
+/* ================= 图标 ================= */
+.ic,.t-ic,.ct-ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.ic{width:20px;height:20px;flex:none;}
+
+/* ================= 基础信息区 ================= */
+.basic{flex:none;height:132px;margin-top:6px;display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.basic-panel{
+  background:var(--panel-bg);border:1px solid var(--bd);border-radius:8px;
+  box-shadow:inset 0 0 20px rgba(24,144,255,.08),0 0 8px rgba(24,144,255,.12);
+  display:flex;align-items:stretch;padding:8px 10px;
+}
+.bg-group{flex:1;display:flex;align-items:center;gap:15px;padding:0 18px;min-width:0;}
+.bg-icon{color:#4FA8FF;filter:drop-shadow(0 0 7px rgba(58,140,255,.6));}
+.bg-icon .ic{width:42px;height:42px;}
+.bg-label{font-size:16px;color:#FFFFFF;letter-spacing:1px;white-space:nowrap;text-shadow:0 0 10px rgba(120,205,255,.4);}
+.bg-num{
+  font-family:var(--num);font-weight:700;font-size:45px;line-height:1.08;letter-spacing:1px;
+  background:linear-gradient(180deg,#FFFFFF 8%,#BDEBFF 55%,#5CD5FF 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 10px rgba(60,180,255,.35));white-space:nowrap;
+}
+.bg-num.mid{font-size:38px;}
+.bg-sub{display:flex;gap:20px;margin-top:7px;font-size:13.5px;color:var(--t-sub);white-space:nowrap;}
+.bg-sub b{font-family:var(--num);font-size:17px;color:var(--t-num);font-weight:700;margin-left:4px;}
+.vdiv{width:1px;margin:10px 0;background:linear-gradient(180deg,transparent,rgba(24,144,255,.55),transparent);flex:none;}
+.bstat{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-width:0;}
+.bstat + .bstat{border-left:1px solid rgba(24,144,255,.22);}
+.bstat .lb{font-size:15px;color:var(--t-sub);letter-spacing:1px;white-space:nowrap;}
+.bstat .nm{font-family:var(--num);font-weight:700;font-size:31px;line-height:1;
+  background:linear-gradient(180deg,#FFFFFF 8%,#BDEBFF 60%,#5CD5FF 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;}
+
+/* ================= 主区：左地图 + 右业务 Tab ================= */
+.workspace{flex:1;min-height:0;margin-top:12px;display:flex;gap:14px;}
+.side-area{width:620px;flex:none;display:flex;flex-direction:column;min-height:0;}
+.side-tabs{flex:none;display:flex;align-items:stretch;gap:8px;height:48px;margin-bottom:8px;}
+.st{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;font-style:normal;
+  border-radius:8px 8px 0 0;border-bottom:2px solid transparent;opacity:.45;
+  background:linear-gradient(180deg,rgba(8,34,66,.42),rgba(4,22,44,.2));transition:opacity .2s,border-color .2s,background .2s;}
+.st:hover{opacity:.8;}
+.st.on{opacity:1;border-bottom-color:#2BD3FF;background:linear-gradient(180deg,rgba(14,58,104,.75),rgba(6,28,52,.35));}
+.st .ct-ic{width:27px;height:27px;color:#4FA8FF;filter:drop-shadow(0 0 8px rgba(58,140,255,.7));}
+.st .ct-tx{font-size:23px;font-weight:700;color:#FFFFFF;letter-spacing:3px;text-shadow:0 0 12px rgba(120,205,255,.45);}
+.side-body{flex:1;min-height:0;position:relative;}
+.business-column{
+  background:linear-gradient(180deg,rgba(8,34,66,.5),rgba(4,22,44,.62));
+  border:1px solid rgba(24,144,255,.38);border-radius:10px;
+  box-shadow:inset 0 0 24px rgba(24,144,255,.07);
+  padding:8px 12px 10px;display:flex;flex-direction:column;gap:9px;min-height:0;
+}
+.business-column.side-pane{position:absolute;inset:0;display:none;}
+.business-column.side-pane.on{display:flex;}
+.column-title{flex:none;display:flex;align-items:center;gap:13px;height:40px;padding:0 3px;}
+.column-title .ct-ic{width:33px;height:33px;color:#4FA8FF;filter:drop-shadow(0 0 8px rgba(58,140,255,.7));}
+.column-title .ct-tx{font-size:29px;font-weight:700;color:#FFFFFF;letter-spacing:4px;text-shadow:0 0 12px rgba(120,205,255,.45);}
+.sl{display:inline-flex;gap:5px;margin-left:10px;}
+.sl i{width:7px;height:16px;background:linear-gradient(180deg,#59D6FF,#1E7ED6);transform:skewX(-28deg);}
+.sl i:nth-child(2){opacity:.72}.sl i:nth-child(3){opacity:.5}.sl i:nth-child(4){opacity:.32}
+
+/* 面板头 */
+.p-hd{flex:none;display:flex;align-items:center;gap:8px;padding:1px 2px 5px;border-bottom:1px solid rgba(24,144,255,.16);}
+.p-hd .ic{width:17px;height:17px;color:#4FA8FF;}
+.p-hd .no{font-family:var(--num);font-style:normal;color:#FFFFFF;font-weight:700;font-size:17px;text-shadow:0 0 8px rgba(120,205,255,.45);}
+.p-hd .tt{font-size:17.5px;color:var(--t-title);font-weight:600;letter-spacing:2px;}
+.p-hd .ln{flex:1;height:1px;background:linear-gradient(90deg,rgba(24,144,255,.4),transparent);}
+.p-bd{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-evenly;}
+
+/* 核心指标行 */
+.core{display:flex;align-items:center;gap:10px;padding:1px 3px;}
+.core .ic{width:26px;height:26px;color:#4FA8FF;filter:drop-shadow(0 0 6px rgba(58,140,255,.55));}
+.core .lb{font-size:16.5px;color:#CFE8FB;letter-spacing:1px;}
+.core .val{
+  margin-left:auto;font-family:var(--num);font-weight:700;font-size:35px;line-height:1;
+  background:linear-gradient(180deg,#FFFFFF 8%,#BDEBFF 55%,#5CD5FF 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 9px rgba(60,180,255,.35));
+}
+
+/* 小指标卡 */
+.minis{display:grid;gap:10px;}
+.minis.c4{grid-template-columns:repeat(4,1fr);}
+.minis.c2{grid-template-columns:repeat(2,1fr);}
+.minis.c3{grid-template-columns:repeat(3,1fr);}
+.mini{
+  background:var(--mini-bg);border:1px solid var(--bd-soft);border-radius:6px;
+  padding:7px 6px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-width:0;box-shadow:inset 0 0 12px rgba(24,144,255,.06);
+}
+.mini .m-top{display:flex;align-items:center;gap:6px;color:var(--t-sub);font-size:13.5px;white-space:nowrap;}
+.mini .m-top .ic{width:16px;height:16px;color:#4FA8FF;}
+.mini .m-num{font-family:var(--num);font-weight:700;font-size:26px;line-height:1;color:var(--t-num);margin-top:7px;text-shadow:0 0 8px rgba(56,200,255,.35);}
+.mini.gold{border-color:rgba(250,173,20,.5);background:rgba(84,58,10,.24);}
+.mini.gold .m-top{color:#E8C687;}
+.mini.gold .m-top .ic{color:var(--gold);}
+.mini.gold .m-num{color:var(--gold);text-shadow:0 0 8px rgba(250,173,20,.4);}
+.mini.hl .m-num{font-size:33px;
+  background:linear-gradient(180deg,#FFFFFF 8%,#BDEBFF 55%,#5CD5FF 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 9px rgba(60,180,255,.4));}
+
+/* 预警卡 */
+.wcard{
+  background:var(--mini-bg);border:1px solid var(--bd-soft);border-radius:6px;
+  padding:7px 12px 8px;display:flex;flex-direction:column;justify-content:center;min-width:0;
+  box-shadow:inset 0 0 12px rgba(24,144,255,.06);
+}
+.wcard .m-top{display:flex;align-items:center;gap:7px;color:#B7D6EF;font-size:14px;white-space:nowrap;}
+.wcard .m-top .ic{width:17px;height:17px;color:#4FA8FF;}
+.wrow{display:flex;align-items:baseline;margin-top:8px;}
+.wrow .wi{flex:1;display:flex;align-items:baseline;gap:7px;min-width:0;}
+.wrow .wi + .wi{justify-content:flex-end;}
+.wrow .wl{font-size:13px;color:var(--t-sub);white-space:nowrap;}
+.wrow b{font-family:var(--num);font-size:24px;line-height:1;font-weight:700;}
+.wrow .wn{color:#4FC3FF;text-shadow:0 0 8px rgba(36,180,255,.4);}
+.wrow .wd{color:var(--gold);text-shadow:0 0 8px rgba(250,173,20,.4);}
+.wnum{font-family:var(--num);font-weight:700;font-size:27px;line-height:1;color:var(--t-num);margin-top:6px;text-shadow:0 0 8px rgba(56,200,255,.35);}
+
+/* 横向卡 */
+.hcard{
+  background:var(--mini-bg);border:1px solid var(--bd-soft);border-radius:6px;
+  padding:8px 15px;display:flex;align-items:center;gap:12px;min-width:0;
+  box-shadow:inset 0 0 12px rgba(24,144,255,.06);
+}
+.hcard .ic{width:21px;height:21px;color:#4FA8FF;}
+.hcard .lb{font-size:14.5px;color:#B7D6EF;white-space:nowrap;}
+.hcard .nm{
+  margin-left:auto;font-family:var(--num);font-weight:700;font-size:29px;line-height:1;color:var(--t-num);
+  text-shadow:0 0 8px rgba(56,200,255,.35);
+}
+
+/* 前科人员细分盒 */
+.subbox{
+  background:rgba(10,42,80,.5);border:1px solid var(--bd-soft);border-radius:6px;
+  padding:8px 12px 10px;display:flex;flex-direction:column;min-width:0;min-height:0;
+}
+.subbox-h{display:flex;align-items:center;gap:8px;}
+.subbox-h .ic{width:19px;height:19px;color:#4FA8FF;}
+.subbox-h .lb{font-size:14.5px;color:#B7D6EF;white-space:nowrap;}
+.subbox-h .nm{margin-left:auto;font-family:var(--num);font-weight:700;font-size:26px;color:var(--t-num);text-shadow:0 0 8px rgba(56,200,255,.35);}
+.kvs{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;}
+.kv{display:flex;align-items:center;justify-content:space-between;background:rgba(24,144,255,.08);border-radius:4px;padding:3px 9px;font-size:12.5px;color:var(--t-sub);white-space:nowrap;}
+.kv b{font-family:var(--num);font-size:16px;font-weight:700;color:var(--t-num);}
+.kv b.g{color:var(--gold);text-shadow:0 0 6px rgba(250,173,20,.35);}
+.solo{align-items:center;justify-content:center;display:flex;flex-direction:column;gap:8px;background:rgba(10,42,80,.5);border:1px solid var(--bd-soft);border-radius:6px;min-width:0;}
+.solo .m-top{display:flex;align-items:center;gap:6px;color:var(--t-sub);font-size:13.5px;white-space:nowrap;}
+.solo .m-top .ic{width:16px;height:16px;color:#4FA8FF;}
+.solo .m-num{font-family:var(--num);font-weight:700;font-size:28px;line-height:1;color:var(--t-num);text-shadow:0 0 8px rgba(56,200,255,.35);}
+
+/* 走访迷你走势 */
+.spark-wrap{width:185px;height:52px;margin-left:12px;flex:none;}
+.row3{flex:1;min-height:0;display:grid;grid-template-columns:1.85fr 1fr 1fr;gap:10px;}
+#trendChart{flex:1;min-height:0;}
+
+/* 总量行（宣教） */
+.edutotal{display:flex;align-items:center;gap:10px;padding:1px 3px;}
+.edutotal .ic{width:22px;height:22px;color:#4FA8FF;}
+.edutotal .lb{font-size:14.5px;color:#B7D6EF;}
+.edutotal .val{margin-left:auto;font-family:var(--num);font-weight:700;font-size:31px;line-height:1;color:var(--t-num);text-shadow:0 0 9px rgba(56,200,255,.4);}
+/* ================= 预警实时地图（左侧地图区） ================= */
+.map-area{
+  flex:1;min-width:0;position:relative;overflow:hidden;border-radius:8px;
+  background:var(--panel-bg);border:1px solid var(--bd);
+  box-shadow:inset 0 0 20px rgba(24,144,255,.08),0 0 8px rgba(24,144,255,.12);
+}
+/* 高德卫星影像底图 + 路网注记（深色化处理，避免与暗色大屏冲突） */
+#leafMap{position:absolute;inset:0;z-index:1;background:#04121f;}
+#leafMap.leaflet-container{background:#04121f;font-family:var(--font);outline:none;}
+#leafMap .tile-sat .leaflet-tile{filter:brightness(.95) saturate(.92) contrast(1.02);}
+#leafMap .tile-lbl .leaflet-tile{filter:brightness(1.06) contrast(1.04);opacity:.9;}
+/* 暗色氛围遮罩：中心保留影像细节，四周压暗并与大屏蓝色调统一 */
+.map-tint{position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:radial-gradient(ellipse 70% 72% at 42% 50%, rgba(8,40,78,.04) 0%, rgba(4,22,44,.34) 68%, rgba(2,12,26,.7) 100%);}
+#leafMap.leaflet-container .leaflet-overlay-pane svg path{transition:stroke .35s,fill .35s;}
+.town-ic,.mk-ic{width:0!important;height:0!important;background:none;border:none;}
+.town-dot{position:absolute;left:-2.5px;top:-2.5px;width:5px;height:5px;border-radius:50%;background:#BFE7FF;box-shadow:0 0 6px rgba(120,225,255,.9);}
+.town-dot.seat{left:-4px;top:-4px;width:8px;height:8px;background:#fff;box-shadow:0 0 10px rgba(140,235,255,1);}
+.seat-ring{position:absolute;left:-12px;top:-12px;width:24px;height:24px;border-radius:50%;border:1.4px solid rgba(140,235,255,.8);animation:mkpulse 3s ease-out infinite;}
+.leaflet-tooltip.town-lb{background:rgba(4,20,40,.8);border:1px solid rgba(94,213,255,.35);color:#CFE8FB;
+  font-size:11px;padding:1px 6px;border-radius:4px;box-shadow:none;white-space:nowrap;}
+.leaflet-tooltip.town-lb::before{display:none;}
+.leaflet-tooltip.town-lb.seat{color:#EAF7FF;font-weight:700;border-color:rgba(94,213,255,.85);font-size:12px;}
+/* 预警点位 */
+.mkbox{position:absolute;left:0;top:0;display:block;}
+.mk-ic .dot{position:absolute;left:-5.5px;top:-5.5px;width:11px;height:11px;border-radius:50%;background:currentColor;
+  box-shadow:0 0 14px currentColor,0 0 0 2px rgba(255,255,255,.65);}
+.mk-ic .rk{position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;border:1.8px solid currentColor;opacity:0;animation:mkpulse 2.6s ease-out infinite;}
+.mk-ic .rk.d2{animation-delay:1.3s;}
+.mk-ic.sex{color:#B47CFF}.mk-ic.crime{color:#FFC53D}.mk-ic.sui{color:#FF6B8A}.mk-ic.other{color:#36CFC9}
+@keyframes mkpulse{0%{transform:scale(.55);opacity:.85}100%{transform:scale(2.5);opacity:0}}
+.mk-ic.new .mkbox{animation:mkdrop .7s cubic-bezier(.2,1.5,.5,1);}
+@keyframes mkdrop{0%{transform:scale(2.6);opacity:0}60%{transform:scale(.9);opacity:1}100%{transform:scale(1)}}
+.mk-ic.new .dot{box-shadow:0 0 20px currentColor,0 0 0 2.5px rgba(255,255,255,.9);}
+.leaflet-tooltip.mk-tip{background:rgba(6,26,50,.96);border:1px solid rgba(94,213,255,.6);color:#DDF5FF;
+  font-size:12.5px;padding:4px 10px;border-radius:5px;box-shadow:0 0 12px rgba(10,60,120,.7);}
+.leaflet-tooltip.mk-tip::before{display:none;}
+/* 地图缩放 + 数据来源 */
+.map-zoom{position:absolute;right:446px;bottom:14px;z-index:7;display:flex;flex-direction:column;gap:5px;}
+.map-zoom i{width:24px;height:24px;line-height:22px;text-align:center;border-radius:5px;
+  background:rgba(6,26,50,.88);border:1px solid rgba(94,213,255,.5);color:#BFE7FF;cursor:pointer;font-style:normal;font-size:15px;}
+.map-zoom i:hover{background:rgba(24,144,255,.3);color:#fff;}
+.map-src{position:absolute;left:12px;bottom:8px;z-index:5;font-size:10px;letter-spacing:.5px;color:rgba(143,182,217,.55);pointer-events:none;}
+.map-ovl{position:absolute;left:0;right:0;top:0;height:30px;z-index:5;display:flex;align-items:center;gap:12px;
+  padding:0 12px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(4,20,40,.86),rgba(4,20,40,0));}
+.mo-title{display:flex;align-items:center;gap:7px;font-size:14.5px;font-weight:600;color:#DDF5FF;letter-spacing:2px;white-space:nowrap;}
+.mo-stat{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12.5px;color:#9FC6E6;white-space:nowrap;}
+.mo-stat b{font-family:var(--num);font-size:16px;color:#4FC3FF;margin:0 3px;text-shadow:0 0 8px rgba(36,180,255,.4);}
+.mo-stat .vd{width:1px;height:12px;background:rgba(24,144,255,.4);}
+.mo-stat .mut b{color:#8FB6D9;font-size:13px;text-shadow:none;}
+.live{width:8px;height:8px;border-radius:50%;background:#FF6B8A;box-shadow:0 0 8px rgba(255,107,138,.9);flex:none;animation:liveblink 1.6s ease-in-out infinite;}
+@keyframes liveblink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+#mapToast{position:absolute;right:446px;top:46px;z-index:8;display:flex;flex-direction:column;gap:8px;pointer-events:none;}
+.mk-toast{display:flex;align-items:flex-start;gap:10px;min-width:308px;max-width:420px;
+  background:linear-gradient(180deg,rgba(12,44,84,.97),rgba(6,24,46,.97));
+  border:1px solid rgba(94,213,255,.6);border-left:3px solid currentColor;border-radius:7px;
+  padding:9px 13px;box-shadow:0 0 20px rgba(20,120,220,.5),inset 0 0 16px rgba(24,144,255,.12);
+  animation:tstin .45s cubic-bezier(.2,1.4,.5,1);}
+.mk-toast.sex{color:#B47CFF}.mk-toast.crime{color:#FFC53D}.mk-toast.sui{color:#FF6B8A}.mk-toast.other{color:#36CFC9}
+.mk-toast.out{animation:tstout .5s ease forwards;}
+@keyframes tstin{from{opacity:0;transform:translateX(60px) scale(.9)}to{opacity:1;transform:none}}
+@keyframes tstout{to{opacity:0;transform:translateX(40px)}}
+.mk-toast .ic{width:19px;height:19px;flex:none;color:currentColor;filter:drop-shadow(0 0 6px currentColor);}
+.mk-toast .t1{font-size:13.5px;font-weight:600;color:#EAF7FF;letter-spacing:1px;white-space:nowrap;}
+.mk-toast .t2{font-size:11.5px;color:#9FC6E6;margin-top:3px;letter-spacing:.5px;}
+/* 地图上的实时预警流水浮层（置于地图右侧） */
+.feed-wrap{position:absolute;right:12px;top:46px;bottom:12px;width:424px;z-index:6;
+  display:flex;flex-direction:column;min-height:0;padding:6px 10px 8px;
+  background:linear-gradient(180deg,rgba(6,26,50,.92),rgba(4,18,34,.95));
+  border:1px solid rgba(24,144,255,.34);border-radius:7px;box-shadow:0 0 18px rgba(3,16,32,.65);}
+.feed-hd{flex:none;display:flex;align-items:center;gap:8px;height:26px;padding:0 2px;}
+.feed-hd .tt{font-size:15px;font-weight:600;color:#DDF5FF;letter-spacing:2px;}
+.feed-hd .ln{flex:1;height:1px;background:linear-gradient(90deg,rgba(24,144,255,.4),transparent);}
+.feed-hd .fd-cnt{font-size:12.5px;color:#8FB6D9;font-family:var(--num);letter-spacing:1px;}
+.fd-dim{font-size:11.5px;padding:1px 8px;border-radius:9px;border:1px solid currentColor;letter-spacing:.5px;white-space:nowrap;}
+.fd-dim i{font-style:normal;font-size:10px;margin-left:4px;opacity:.85;}
+.fd-dim.clk{cursor:pointer;}
+.fd-dim.clk:hover{color:#fff!important;background:rgba(24,144,255,.28);box-shadow:0 0 8px rgba(94,213,255,.55);}
+.feed-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px;padding-right:4px;}
+.feed-list::-webkit-scrollbar{width:4px}
+.feed-list::-webkit-scrollbar-thumb{background:rgba(24,144,255,.4);border-radius:2px}
+.fd-row{flex:none;display:flex;align-items:center;gap:8px;height:36px;padding:0 9px;border-radius:5px;
+  background:rgba(10,42,80,.5);border:1px solid rgba(24,144,255,.22);cursor:pointer;color:#CFE8FB;}
+.fd-row:hover{background:rgba(24,144,255,.16);border-color:rgba(94,213,255,.6);}
+.fd-row.on{background:rgba(24,144,255,.24);border-color:#5CD5FF;box-shadow:0 0 10px rgba(94,213,255,.35);}
+.fd-row.enter{animation:fdin .5s ease;}
+@keyframes fdin{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+.fd-row .fd-tm{font-family:var(--num);font-size:12.5px;color:#8FB6D9;flex:none;}
+.fd-row .fd-cat{font-size:11.5px;padding:1px 7px;border-radius:9px;flex:none;letter-spacing:.5px;}
+.fd-row.sex .fd-cat{color:#C9A6FF;background:rgba(180,124,255,.14);border:1px solid rgba(180,124,255,.45);}
+.fd-row.crime .fd-cat{color:#FFD98E;background:rgba(255,197,61,.12);border:1px solid rgba(255,197,61,.45);}
+.fd-row.sui .fd-cat{color:#FFA2B6;background:rgba(255,107,138,.12);border:1px solid rgba(255,107,138,.45);}
+.fd-row.other .fd-cat{color:#8FE8DC;background:rgba(54,207,201,.12);border:1px solid rgba(54,207,201,.45);}
+.fd-row .fd-nm{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fd-row .fd-pl{font-size:12.5px;color:#9FC6E6;flex:none;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fd-empty{padding:26px 0;text-align:center;color:#8FB6D9;font-size:13px;letter-spacing:2px;}
+/* 预警详情弹窗 */
+.am-bd{flex:1;min-height:0;overflow-y:auto;padding:14px 20px 4px;}
+.am-desc{font-size:13.5px;line-height:1.85;color:#EAF7FF;background:rgba(24,144,255,.1);
+  border:1px solid rgba(24,144,255,.3);border-radius:6px;padding:10px 13px;letter-spacing:.5px;}
+.am-desc b{color:#63D8FF;}
+.am-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px 16px;margin-top:13px;}
+.am-it{display:flex;align-items:baseline;gap:8px;font-size:13px;min-width:0;}
+.am-it .k{flex:none;color:#8FB6D9;}
+.am-it .v{color:#CFE8FB;}
+.am-it.full{grid-column:1/-1;}
+.am-ft{flex:none;display:flex;justify-content:flex-end;gap:10px;padding:12px 20px 14px;border-top:1px solid rgba(24,144,255,.22);}
+.am-ft .dm-btn{background:linear-gradient(180deg,#2E8FE0,#1E6FC4);border:1px solid rgba(94,213,255,.6);color:#fff;
+  font-size:13px;padding:6px 18px;border-radius:5px;cursor:pointer;letter-spacing:2px;font-family:var(--font);}
+.am-ft .dm-btn:hover{background:linear-gradient(180deg,#3FA3F0,#2A7ED4);}
+.am-ft .dm-btn.ghost{background:rgba(24,144,255,.1);border-color:rgba(24,144,255,.45);color:#BCD9F2;}
+.am-ft .dm-btn.ghost:hover{background:rgba(24,144,255,.25);color:#fff;}
+
+/* ==================== 数字点击详情弹窗 ==================== */
+[data-bind].clk{cursor:pointer;text-decoration:underline dashed rgba(94,213,255,0);text-underline-offset:5px;text-decoration-thickness:1px;transition:filter .2s,text-decoration-color .2s;}
+[data-bind].clk:hover{filter:drop-shadow(0 0 7px rgba(120,225,255,.95)) brightness(1.15);text-decoration-color:rgba(94,213,255,.65);}
+.dm-mask{position:absolute;inset:0;background:rgba(2,10,24,.66);z-index:90;}
+.dm{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:880px;max-height:76%;display:flex;flex-direction:column;
+  background:linear-gradient(180deg,rgba(9,38,76,.97),rgba(5,22,46,.97));
+  border:1px solid rgba(24,144,255,.6);border-radius:10px;
+  box-shadow:0 0 30px rgba(20,120,220,.4),inset 0 0 24px rgba(24,144,255,.12);
+}
+.dm-hd{flex:none;display:flex;align-items:center;justify-content:space-between;padding:14px 18px 12px;border-bottom:1px solid rgba(24,144,255,.3);}
+.dm-t{display:flex;align-items:baseline;gap:14px;}
+.dm-tt{font-size:21px;font-weight:700;color:#DDF5FF;letter-spacing:2px;}
+.dm-cnt{font-size:13px;color:#8FB6D9;font-family:var(--num);letter-spacing:1px;}
+.dm-x{font-style:normal;width:30px;height:30px;line-height:28px;text-align:center;color:#8FB6D9;border:1px solid rgba(24,144,255,.45);border-radius:6px;cursor:pointer;font-size:17px;}
+.dm-x:hover{color:#fff;border-color:#5CD5FF;box-shadow:0 0 8px rgba(94,213,255,.5);}
+.dm-bd{flex:1;min-height:0;overflow-y:auto;padding:4px 18px 8px;}
+.dm-tb{width:100%;border-collapse:collapse;font-size:13.5px;}
+.dm-tb th{position:sticky;top:0;background:rgba(16,58,110,.96);color:#BCD9F2;font-weight:600;padding:9px 8px;text-align:left;letter-spacing:1px;border-bottom:1px solid rgba(24,144,255,.35);}
+.dm-tb td{padding:8px;color:#CFE8FB;border-bottom:1px solid rgba(24,144,255,.12);white-space:nowrap;}
+.dm-tb tr:hover td{background:rgba(24,144,255,.08);}
+.dm-tag{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11.5px;line-height:1.5;}
+.dm-tag.b{color:#63D8FF;background:rgba(24,144,255,.14);border:1px solid rgba(24,144,255,.4);}
+.dm-tag.g{color:#7BE3A2;background:rgba(103,194,58,.1);border:1px solid rgba(103,194,58,.4);}
+.dm-tag.y{color:#FFD98E;background:rgba(250,173,20,.1);border:1px solid rgba(250,173,20,.45);}
+.dm-tag.r{color:#FF9E9E;background:rgba(245,108,108,.1);border:1px solid rgba(245,108,108,.45);}
+.dm-ft{flex:none;display:flex;align-items:center;justify-content:space-between;padding:10px 18px 10px;border-top:1px solid rgba(24,144,255,.22);color:#8FB6D9;font-size:13px;font-family:var(--num);letter-spacing:1px;}
+.dm-pg{display:flex;gap:8px;}
+.dm-pg button{background:rgba(24,144,255,.1);border:1px solid rgba(24,144,255,.45);color:#BCD9F2;font-size:12.5px;padding:4px 14px;border-radius:5px;cursor:pointer;font-family:var(--font);letter-spacing:1px;}
+.dm-pg button:hover:not(:disabled){background:rgba(24,144,255,.28);color:#fff;}
+.dm-pg button:disabled{opacity:.35;cursor:default;}
+/* 查询行 */
+.dm-qry{flex:none;display:flex;align-items:center;gap:8px;padding:10px 18px 0;}
+.dm-qry input,.dm-qry select{
+  background:rgba(24,144,255,.08);border:1px solid rgba(24,144,255,.4);color:#CFE8FB;
+  font-size:12.5px;padding:5px 9px;border-radius:5px;outline:none;font-family:var(--font);
+}
+.dm-qry input{width:190px;}
+.dm-qry input::placeholder{color:rgba(143,182,217,.55);}
+.dm-qry select{cursor:pointer;}
+.dm-qry select option{background:#0a2a54;color:#CFE8FB;}
+.dm-qry input:focus,.dm-qry select:focus{border-color:#5CD5FF;box-shadow:0 0 6px rgba(94,213,255,.4);}
+.dm-qry .dm-btn{background:linear-gradient(180deg,#2E8FE0,#1E6FC4);border:1px solid rgba(94,213,255,.6);color:#fff;font-size:12.5px;padding:5px 16px;border-radius:5px;cursor:pointer;letter-spacing:2px;font-family:var(--font);}
+.dm-qry .dm-btn:hover{background:linear-gradient(180deg,#3FA3F0,#2A7ED4);}
+.dm-qry .dm-btn.ghost{background:rgba(24,144,255,.1);border-color:rgba(24,144,255,.45);color:#BCD9F2;letter-spacing:2px;}
+.dm-qry .dm-btn.ghost:hover{background:rgba(24,144,255,.25);color:#fff;}
+/* 指标口径说明小按钮与弹窗 */
+.tip{
+  display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;
+  width:15px;height:15px;flex:none;margin-left:3px;position:relative;top:-7px;
+  color:#7FE7FF;cursor:pointer;padding:0;
+}
+.tip:hover{color:#5CD5FF;filter:drop-shadow(0 0 4px rgba(94,213,255,.8));}
+.tip svg{width:9.5px;height:9.5px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;}
+.hm-body{flex:1;min-height:0;overflow-y:auto;padding:18px 22px;}
+.hm-intro{font-size:14.5px;line-height:1.8;color:#EAF7FF;letter-spacing:.5px;margin-bottom:3px;}
+.hm-li{font-size:13.5px;line-height:1.95;color:#BCD9F2;padding-left:16px;letter-spacing:.5px;}
+</style>
+</head>
+<body>
+
+<!-- ================= SVG 符号库（全部线性图标，禁止 Emoji） ================= -->
+<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <defs>
+    <linearGradient id="gLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1890FF" stop-opacity="0"/><stop offset="1" stop-color="#2E8FE0"/>
+    </linearGradient>
+  </defs>
+  <symbol id="i-sprout" viewBox="0 0 24 24"><path d="M12 2.7l8 4.6v9.4l-8 4.6-8-4.6V7.3l8-4.6z"/><path d="M12 17.6v-5"/><path d="M12 12.6C12 9.4 9.7 7.2 6.7 7.2c0 3.2 2.3 5.4 5.3 5.4z"/><path d="M12 12.6c0-3.2 2.3-5.4 5.3-5.4 0 3.2-2.3 5.4-5.3 5.4z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.4V12l3.1 2"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.2" r="3.1"/><path d="M3.6 19.4c.6-3.4 2.8-5.3 5.4-5.3s4.8 1.9 5.4 5.3"/><path d="M15.4 5.5a3.1 3.1 0 0 1 0 5.4"/><path d="M17.2 14.4c1.9.7 3 2.3 3.4 4.7"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.3"/><path d="M5.6 19.6c.7-3.6 3.2-5.6 6.4-5.6s5.7 2 6.4 5.6"/></symbol>
+  <symbol id="i-user-check" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.2"/><path d="M4.2 19.4c.6-3.4 2.8-5.3 5.8-5.3 1.5 0 2.8.5 3.9 1.3"/><path d="M14.2 16.6l2.1 2.1 3.6-4.2"/></symbol>
+  <symbol id="i-user-x" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.2"/><path d="M4.2 19.4c.6-3.4 2.8-5.3 5.8-5.3 1.4 0 2.7.4 3.7 1.2"/><path d="M15.2 14.6l5 5"/><path d="M20.2 14.6l-5 5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21c-4.2-3.8-6.4-7.2-6.4-10.1A6.4 6.4 0 0 1 12 4.3a6.4 6.4 0 0 1 6.4 6.6C18.4 13.8 16.2 17.2 12 21z"/><circle cx="12" cy="10.7" r="2.2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.2 2.7v5.5c0 4.6-3 8-7.2 9.8-4.2-1.8-7.2-5.2-7.2-9.8V5.7L12 3z"/></symbol>
+  <symbol id="i-shield-alert" viewBox="0 0 24 24"><path d="M12 3l7.2 2.7v5.5c0 4.6-3 8-7.2 9.8-4.2-1.8-7.2-5.2-7.2-9.8V5.7L12 3z"/><path d="M12 8.2v4.1"/><path d="M12 15.4v.2"/></symbol>
+  <symbol id="i-shield-heart" viewBox="0 0 24 24"><path d="M12 3l7.2 2.7v5.5c0 4.6-3 8-7.2 9.8-4.2-1.8-7.2-5.2-7.2-9.8V5.7L12 3z"/><path d="M12 15.2c-1.9-1.3-3.1-2.5-3.1-3.9 0-1 .8-1.9 1.8-1.9.5 0 1 .3 1.3.7.3-.4.8-.7 1.3-.7 1 0 1.8.9 1.8 1.9 0 1.4-1.2 2.6-3.1 3.9z"/></symbol>
+  <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M12 3l7.2 2.7v5.5c0 4.6-3 8-7.2 9.8-4.2-1.8-7.2-5.2-7.2-9.8V5.7L12 3z"/><path d="M8.8 11.8l2.2 2.2 4.2-4.4"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 19.8C7.2 16.4 4.4 13.3 4.4 9.9 4.4 7.4 6.3 5.5 8.7 5.5c1.3 0 2.6.6 3.3 1.7.7-1.1 2-1.7 3.3-1.7 2.4 0 4.3 1.9 4.3 4.4 0 3.4-2.8 6.5-7.6 9.9z"/></symbol>
+  <symbol id="i-heart-pulse" viewBox="0 0 24 24"><path d="M12 19.8C7.2 16.4 4.4 13.3 4.4 9.9 4.4 7.4 6.3 5.5 8.7 5.5c1.3 0 2.6.6 3.3 1.7.7-1.1 2-1.7 3.3-1.7 2.4 0 4.3 1.9 4.3 4.4 0 3.4-2.8 6.5-7.6 9.9z"/><path d="M7.6 11h2l1-1.8 1.7 3.4 1-1.6h2.4"/></symbol>
+  <symbol id="i-care" viewBox="0 0 24 24"><path d="M12 10.6c-1.7-1.1-2.8-2.2-2.8-3.5 0-1 .8-1.8 1.7-1.8.4 0 .8.2 1.1.5.3-.3.7-.5 1.1-.5.9 0 1.7.8 1.7 1.8 0 1.3-1.1 2.4-2.8 3.5z"/><path d="M4.4 13.2c2.3 3.4 4.8 5.1 7.6 5.1s5.3-1.7 7.6-5.1"/><path d="M7.6 15.6L6 17.4"/><path d="M16.4 15.6l1.6 1.8"/></symbol>
+  <symbol id="i-mega" viewBox="0 0 24 24"><path d="M19.5 5.5L8 9H5.6A1.9 1.9 0 0 0 3.7 10.9v2.2A1.9 1.9 0 0 0 5.6 15H8l11.5 3.5v-13z"/><path d="M8.6 15.4l1 3.9"/><path d="M21.8 10.2a3.6 3.6 0 0 1 0 3.6"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 4.2a5.4 5.4 0 0 1 5.4 5.4c0 2.9.7 4.4 1.6 5.6.4.5.1 1.3-.6 1.3H5.6c-.7 0-1-.8-.6-1.3.9-1.2 1.6-2.7 1.6-5.6A5.4 5.4 0 0 1 12 4.2z"/><path d="M10.1 19.6a2 2 0 0 0 3.8 0"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4.2L3.3 18.9a1 1 0 0 0 .9 1.6h15.6a1 1 0 0 0 .9-1.6L12 4.2z"/><path d="M12 10v4.2"/><path d="M12 17.1v.2"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="M9.2 2.9h5.6v2.4H9.2z"/><path d="M9.2 4.1H6.6a1.4 1.4 0 0 0-1.4 1.4v13.7a1.4 1.4 0 0 0 1.4 1.4h10.8a1.4 1.4 0 0 0 1.4-1.4V5.5a1.4 1.4 0 0 0-1.4-1.4h-2.6"/><path d="M9.2 13l2 2 3.8-4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6.4 3.4h7.3l4.9 4.9v12.3H6.4z"/><path d="M13.5 3.6v4.9h4.9"/><path d="M9.4 12.4h5.2M9.4 15.6h5.2"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 6.6A2.6 2.6 0 0 1 6.6 4h10.8A2.6 2.6 0 0 1 20 6.6v6.8a2.6 2.6 0 0 1-2.6 2.6H12l-4.6 3.6V16H6.6A2.6 2.6 0 0 1 4 13.4V6.6z"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><rect x="5.2" y="3.8" width="13.6" height="16.6" rx="1"/><path d="M9 7.6h2M13 7.6h2M9 11.4h2M13 11.4h2M9 15.2h2M13 15.2h2"/><path d="M3.4 20.4h17.2"/></symbol>
+  <symbol id="i-bed" viewBox="0 0 24 24"><path d="M3.4 5.6v12.8"/><path d="M3.4 14.4h17.2v4"/><path d="M20.6 18.4v-4.2a2.8 2.8 0 0 0-2.8-2.8h-7"/><circle cx="7.3" cy="10.3" r="1.7"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.9 14.4A8 8 0 0 1 9.6 4.1a8 8 0 1 0 10.3 10.3z"/></symbol>
+  <symbol id="i-walk" viewBox="0 0 24 24"><ellipse cx="8.3" cy="15.8" rx="1.9" ry="3" transform="rotate(-18 8.3 15.8)"/><ellipse cx="15.7" cy="15.8" rx="1.9" ry="3" transform="rotate(18 15.7 15.8)"/></symbol>
+  <symbol id="i-grad" viewBox="0 0 24 24"><path d="M2.8 9.4L12 5l9.2 4.4L12 13.8 2.8 9.4z"/><path d="M6.6 11.6v3.9c0 1.5 2.4 2.7 5.4 2.7s5.4-1.2 5.4-2.7v-3.9"/><path d="M21.2 9.6v4.6"/></symbol>
+  <symbol id="i-school" viewBox="0 0 24 24"><path d="M3.2 20.6h17.6"/><path d="M5.2 20.6v-6.4M9.8 20.6v-6.4M14.2 20.6v-6.4M18.8 20.6v-6.4"/><path d="M4 13.4L12 8.8l8 4.6z"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12.6h3.6l2-4.6 3.3 8.4 2.3-6 1.4 2.2H21"/></symbol>
+  <symbol id="i-hospital" viewBox="0 0 24 24"><rect x="4.6" y="5.4" width="14.8" height="15" rx="1.4"/><path d="M12 9.6v6.4M8.8 12.8h6.4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4"/><path d="M12 3.4v2.2M12 18.4v2.2M3.4 12h2.2M18.4 12h2.2M5.9 5.9l1.6 1.6M16.5 16.5l1.6 1.6M18.1 5.9l-1.6 1.6M7.5 16.5l-1.6 1.6"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4.4v15.2h16"/><path d="M7.4 14.6l3.4-4 3 2.4 4.6-5.8"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6.2 3.6v16.8"/><path d="M6.2 4.6h10.6l-2.4 3.4 2.4 3.4H6.2"/></symbol>
+</svg>
+
+<div id="dashboard">
+
+  <!-- ================= 顶部标题区 ================= -->
+  <header class="hd">
+    <div class="hd-deco left">
+      <svg width="430" height="26" viewBox="0 0 430 26">
+        <rect x="0" y="12.2" width="300" height="2" fill="url(#gLine)"/>
+        <rect x="90" y="5.5" width="180" height="1" fill="#1E5C9E" opacity=".55"/>
+        <path d="M308 19h30l8-12h-30z" fill="#1F6FC4" opacity=".5"/>
+        <path d="M346 19h32l8-12h-32z" fill="#2E8FE0" opacity=".75"/>
+        <path d="M386 19h28l8-12h-28z" fill="#5CD5FF"/>
+        <path d="M418 13l5.5-5.5L429 13l-5.5 5.5z" fill="#8FE8FF"/>
+      </svg>
+    </div>
+    <div class="hd-title">
+      <svg class="t-ic"><use href="#i-sprout"/></svg>
+      <h1>阳光沐苗智能管控应用</h1>
+    </div>
+    <div class="hd-deco right">
+      <svg width="430" height="26" viewBox="0 0 430 26">
+        <rect x="0" y="12.2" width="300" height="2" fill="url(#gLine)"/>
+        <rect x="90" y="5.5" width="180" height="1" fill="#1E5C9E" opacity=".55"/>
+        <path d="M308 19h30l8-12h-30z" fill="#1F6FC4" opacity=".5"/>
+        <path d="M346 19h32l8-12h-32z" fill="#2E8FE0" opacity=".75"/>
+        <path d="M386 19h28l8-12h-28z" fill="#5CD5FF"/>
+        <path d="M418 13l5.5-5.5L429 13l-5.5 5.5z" fill="#8FE8FF"/>
+      </svg>
+    </div>
+    <div class="hd-clock"><svg class="ic"><use href="#i-clock"/></svg><span id="clock">------ --:--:--</span></div>
+  </header>
+
+  <!-- ================= 基础信息区 ================= -->
+  <section class="basic">
+    <div class="basic-panel">
+      <div class="bg-group">
+        <span class="bg-icon"><svg class="ic"><use href="#i-users"/></svg></span>
+        <div>
+          <div class="bg-label">全量WCN<i class="tip" data-tip="totalWcn" title="统计口径说明"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10.8" x2="12" y2="16.6"/><line x1="12" y1="7.1" x2="12" y2="7.9"/></svg></i></div>
+          <div class="bg-num" data-bind="basic.totalWcn">0</div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="bg-group" style="flex:1.25">
+        <span class="bg-icon"><svg class="ic"><use href="#i-user-check"/></svg></span>
+        <div>
+          <div class="bg-label">生活在本地（含就读）<i class="tip" data-tip="local" title="统计口径说明"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10.8" x2="12" y2="16.6"/><line x1="12" y1="7.1" x2="12" y2="7.9"/></svg></i></div>
+          <div class="bg-num mid" data-bind="basic.local">0</div>
+          <div class="bg-sub">
+            <span>在校生<b data-bind="basic.localStudent">0</b></span>
+            <span>非在校生<b data-bind="basic.localNonStudent">0</b></span>
+          </div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="bg-group">
+        <span class="bg-icon"><svg class="ic"><use href="#i-pin"/></svg></span>
+        <div>
+          <div class="bg-label">外地</div>
+          <div class="bg-num" data-bind="basic.other">0</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="basic-panel">
+      <div class="bg-group" style="flex:1.15">
+        <span class="bg-icon"><svg class="ic"><use href="#i-shield"/></svg></span>
+        <div>
+          <div class="bg-label">生活在本地前科（含就读）<i class="tip" data-tip="localCrime" title="统计口径说明"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10.8" x2="12" y2="16.6"/><line x1="12" y1="7.1" x2="12" y2="7.9"/></svg></i></div>
+          <div class="bg-num" data-bind="basic.localCrime">0</div>
+        </div>
+      </div>
+      <div class="vdiv"></div>
+      <div class="bstat"><span class="lb">本地户籍</span><span class="nm" data-bind="basic.localHousehold">0</span></div>
+      <div class="bstat"><span class="lb">外来流入</span><span class="nm" data-bind="basic.inflow">0</span></div>
+      <div class="bstat"><span class="lb">在校生<i class="tip" data-tip="crimeStudent" title="统计口径说明"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10.8" x2="12" y2="16.6"/><line x1="12" y1="7.1" x2="12" y2="7.9"/></svg></i></span><span class="nm" data-bind="basic.crimeStudent">0</span></div>
+      <div class="bstat"><span class="lb">非在校生</span><span class="nm" data-bind="basic.crimeNonStudent">0</span></div>
+    </div>
+  </section>
+
+  <!-- ================= 预警地图 + 三大业务模块（Tab 切换） ================= -->
+  <main class="workspace">
+
+    <!-- ========== 左侧：高德地图（各类预警地图化实时提醒） ========== -->
+    <section class="map-area">
+      <div id="leafMap"></div>
+      <div class="map-tint"></div>
+      <div class="map-ovl">
+        <span class="mo-title"><i class="live"></i>预警实时地图 · 松阳县</span>
+        <span class="mo-stat">
+          <span>近1小时预警<b id="mapWarnN">0</b>条</span><i class="vd"></i>
+          <span>待处置<b id="mapTodoN">0</b>条</span><i class="vd"></i>
+          <span class="mut">更新<b id="mapUpd">--:--:--</b></span>
+        </span>
+      </div>
+      <div class="feed-wrap" id="feedPanel">
+        <div class="feed-hd">
+          <i class="live"></i><span class="tt">实时预警流水</span>
+          <span class="fd-dim" id="feedDim">防性侵</span>
+          <span class="ln"></span><span class="fd-cnt" id="feedCnt">0 条</span>
+        </div>
+        <div class="feed-list" id="mapFeed"></div>
+      </div>
+      <div id="mapToast"></div>
+      <div class="map-zoom"><i id="mzIn" title="放大">+</i><i id="mzOut" title="缩小">−</i></div>
+      <div class="map-src">底图 © 高德卫星影像 · 演示数据</div>
+    </section>
+
+    <!-- ========== 右侧：防性侵 / 防犯罪 / 防自杀（Tab 切换） ========== -->
+    <section class="side-area">
+      <div class="side-tabs" id="sideTabs">
+        <i class="st on" data-d="sex"><svg class="ct-ic"><use href="#i-shield-heart"/></svg><span class="ct-tx">防性侵</span></i>
+        <i class="st" data-d="crime"><svg class="ct-ic"><use href="#i-shield-alert"/></svg><span class="ct-tx">防犯罪</span></i>
+        <i class="st" data-d="sui"><svg class="ct-ic"><use href="#i-heart-pulse"/></svg><span class="ct-tx">防自杀</span></i>
+        <i class="st" data-d="other"><svg class="ct-ic"><use href="#i-dots"/></svg><span class="ct-tx">其他</span></i>
+      </div>
+      <div class="side-body">
+
+        <!-- 防性侵 -->
+        <section class="business-column side-pane on" data-d="sex">
+
+      <div class="panel" style="flex:1.3 1 0">
+        <div class="p-hd"><svg class="ic"><use href="#i-user"/></svg><i class="no">1.</i><span class="tt">基础情况</span><span class="ln"></span></div>
+        <div class="p-bd">
+          <div class="core">
+            <svg class="ic"><use href="#i-user"/></svg><span class="lb">防性侵关注人员</span>
+            <span class="val" data-bind="preventionSexual.total">0</span>
+          </div>
+          <div class="minis c4">
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-user"/></svg>性侵受害人</span><span class="m-num" data-bind="preventionSexual.victim">0</span></div>
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-user"/></svg>性侵行为人</span><span class="m-num" data-bind="preventionSexual.offender">0</span></div>
+            <div class="mini gold"><span class="m-top"><svg class="ic"><use href="#i-heart"/></svg>高风险恋爱</span><span class="m-num" data-bind="preventionSexual.highRiskLove">0</span></div>
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-dots"/></svg>其他</span><span class="m-num" data-bind="preventionSexual.other">0</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="flex:.95 1 0">
+        <div class="p-hd"><svg class="ic"><use href="#i-mega"/></svg><i class="no">2.</i><span class="tt">识侵防侵宣教</span><span class="ln"></span></div>
+        <div class="p-bd">
+          <div class="edutotal">
+            <svg class="ic"><use href="#i-mega"/></svg><span class="lb">本年度总人次</span>
+            <span class="val" data-bind="preventionSexual.eduTotal">0</span>
+          </div>
+          <div class="minis c2">
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-user"/></svg>对女学生宣教人次</span><span class="m-num" data-bind="preventionSexual.eduFemale">0</span></div>
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-user"/></svg>对男学生宣教人次</span><span class="m-num" data-bind="preventionSexual.eduMale">0</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="flex:.8 1 0">
+        <div class="p-hd"><svg class="ic"><use href="#i-bell"/></svg><i class="no">3.</i><span class="tt">预警情况</span><span class="ln"></span></div>
+        <div class="p-bd">
+          <div class="minis c3" style="flex:none">
+            <div class="wcard">
+              <span class="m-top"><svg class="ic"><use href="#i-bed"/></svg>旅馆混住登记</span>
+              <div class="wrow"><span class="wi"><span class="wl">预警数</span><b class="wn" data-bind="preventionSexual.warn.0.w">0</b></span><span class="wi"><span class="wl">处置数</span><b class="wd" data-bind="preventionSexual.warn.0.d">0</b></span></div>
+            </div>
+            <div class="wcard">
+              <span class="m-top"><svg class="ic"><use href="#i-building"/></svg>频繁出入娱乐场所</span>
+              <div class="wrow"><span class="wi"><span class="wl">预警数</span><b class="wn" data-bind="preventionSexual.warn.1.w">0</b></span><span class="wi"><span class="wl">处置数</span><b class="wd" data-bind="preventionSexual.warn.1.d">0</b></span></div>
+            </div>
+            <div class="wcard">
+              <span class="m-top"><svg class="ic"><use href="#i-moon"/></svg>深夜前科同行</span>
+              <div class="wrow"><span class="wi"><span class="wl">预警数</span><b class="wn" data-bind="preventionSexual.warn.2.w">0</b></span><span class="wi"><span class="wl">处置数</span><b class="wd" data-bind="preventionSexual.warn.2.d">0</b></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="flex:.9 1 0">
+        <div class="p-hd"><svg class="ic"><use href="#i-shield-check"/></svg><i class="no">4.</i><span class="tt">管控重点人员</span><span class="ln"></span></div>
+        <div class="p-bd">
+          <div class="hcard"><svg class="ic"><use href="#i-chat"/></svg><span class="lb">约谈高风险异常交往行为（人次）</span><span class="nm" data-bind="preventionSexual.keyTalk">0</span></div>
+          <div class="hcard"><svg class="ic"><use href="#i-file"/></svg><span class="lb">涉未性侵风险预警线索处置（条数）</span><span class="nm" data-bind="preventionSexual.keyClue">0</span></div>
+        </div>
+      </div>
+    </section>
+
+        <!-- 防犯罪 -->
+        <section class="business-column side-pane" data-d="crime">
+
+      <div class="panel" style="flex:1.35 1 0">
+        <div class="p-hd"><svg class="ic"><use href="#i-user"/></svg><i class="no">1.</i><span class="tt">基础情况</span><span class="ln"></span></div>
+        <div class="p-bd">
+          <div class="core">
+            <svg class="ic"><use href="#i-user"/></svg><span class="lb">防犯罪关注人员</span>
+            <span class="val" data-bind="crime.total">0</span>
+          </div>
+          <div class="row3">
+            <div class="subbox">
+              <div class="subbox-h"><svg class="ic"><use href="#i-shield"/></svg><span class="lb">前科人员</span><span class="nm" data-bind="crime.previous">0</span></div>
+              <div class="kvs">
+                <div class="kv"><span>盗窃</span><b class="g" data-bind="crime.theft">0</b></div>
+                <div class="kv"><span>打架</span><b data-bind="crime.fight">0</b></div>
+                <div class="kv"><span>吸毒</span><b data-bind="crime.drugs">0</b></div>
+                <div class="kv"><span>卖淫嫖娼</span><b data-bind="crime.prostitution">0</b></div>
+              </div>
+            </div>
+            <div class="solo"><span class="m-top"><svg class="ic"><use href="#i-user"/></svg>闲散人员</span><span class="m-num" data-bind="crime.idle">0</span></div>
+            <div class="solo"><span class="m-top"><svg class="ic"><use href="#i-user-x"/></svg>失学辍学</span><span class="m-num" data-bind="crime.dropout">0</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="flex:.95 1 0">
+        <div class="p-hd"><svg class="ic"><use href="#i-care"/></svg><i class="no">2.</i><span class="tt">警示教育帮扶</span><span class="ln"></span></div>
+        <div class="p-bd">
+          <div class="minis c4" style="flex:none">
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-care"/></svg>观护帮教人次</span><span class="m-num" data-bind="crime.help.care">0</span></div>
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-grad"/></svg>控辍保学劝返人数</span><span class="m-num" data-bind="crime.help.back">0</span></div>
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-chat"/></svg>回访帮扶人数</span><span class="m-num" data-bind="crime.help.revisit">0</span></div>
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-school"/></svg>送专门学校人数</span><span class="m-num" data-bind="crime.help.school">0</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="flex:1 1 0">
+        <div class="p-hd"><svg class="ic"><use href="#i-bell"/></svg><i class="no">3.</i><span class="tt">预警管控情况</span><span class="ln"></span></div>
+        <div class="p-bd">
+          <div class="minis c3" style="flex:none">
+            <div class="wcard">
+              <span class="m-top"><svg class="ic"><use href="#i-users"/></svg>异常聚集</span>
+              <div class="wrow"><span class="wi"><span class="wl">预警数</span><b class="wn" data-bind="crime.warn.0.w">0</b></span><span class="wi"><span class="wl">处置数</span><b class="wd" data-bind="crime.warn.0.d">0</b></span></div>
+            </div>
+            <div class="wcard">
+              <span class="m-top"><svg class="ic"><use href="#i-building"/></svg>频繁出入娱乐场所</span>
+              <div class="wrow"><span class="wi"><span class="wl">预警数</span><b class="wn" data-bind="crime.warn.1.w">0</b></span><span class="wi"><span class="wl">处置数</span><b class="wd" data-bind="crime.warn.1.d">0</b></span></div>
+            </div>
+            <div class="wcard">
+              <span class="m-top"><svg class="ic"><use href="#i-moon"/></svg>深夜前科同行</span>
+              <div class="wrow"><span class="wi"><span class="wl">预警数</span><b class="wn" data-bind="crime.warn.2.w">0</b></span><span class="wi"><span class="wl">处置数</span><b class="wd" data-bind="crime.warn.2.d">0</b></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="flex:.9 1 0">
+        <div class="p-hd"><svg class="ic"><use href="#i-shield-check"/></svg><i class="no">4.</i><span class="tt">常态管控措施</span><span class="ln"></span></div>
+        <div class="p-bd">
+          <div class="hcard" style="flex:none">
+            <svg class="ic"><use href="#i-walk"/></svg><span class="lb">日常走访数</span>
+            <span class="nm" data-bind="crime.visits">0</span>
+            <span class="spark-wrap" id="sparkChart"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+        <!-- 防自杀 -->
+        <section class="business-column side-pane" data-d="sui">
+
+      <div class="panel" style="flex:1 1 0">
+        <div class="p-hd"><svg class="ic"><use href="#i-user"/></svg><i class="no">1.</i><span class="tt">基础情况</span><span class="ln"></span></div>
+        <div class="p-bd">
+          <div class="core">
+            <svg class="ic"><use href="#i-user"/></svg><span class="lb">防自杀关注人员</span>
+            <span class="val" data-bind="suicide.total">0</span>
+          </div>
+          <div class="minis c4">
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-flag"/></svg>教育局报送高风险</span><span class="m-num" data-bind="suicide.education">0</span></div>
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-pulse"/></svg>卫健数据分析</span><span class="m-num" data-bind="suicide.health">0</span></div>
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-alert"/></svg>涉W自杀警情发现</span><span class="m-num" data-bind="suicide.police">0</span></div>
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-dots"/></svg>其他渠道排摸</span><span class="m-num" data-bind="suicide.other">0</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="flex:.95 1 0">
+        <div class="p-hd"><svg class="ic"><use href="#i-care"/></svg><i class="no">2.</i><span class="tt">疏导帮扶情况</span><span class="ln"></span></div>
+        <div class="p-bd">
+          <div class="minis c3" style="flex:none">
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-sun"/></svg>阳光心育活动次数</span><span class="m-num" data-bind="suicide.activities">0</span></div>
+            <div class="mini hl"><span class="m-top"><svg class="ic"><use href="#i-users"/></svg>阳光心育活动人次</span><span class="m-num" data-bind="suicide.participants">0</span></div>
+            <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-care"/></svg>高风险学生帮扶人次</span><span class="m-num" data-bind="suicide.support">0</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="flex:.85 1 0">
+        <div class="p-hd"><svg class="ic"><use href="#i-bell"/></svg><i class="no">3.</i><span class="tt">预警管控情况</span><span class="ln"></span></div>
+        <div class="p-bd">
+          <div class="minis c2" style="flex:none">
+            <div class="wcard">
+              <span class="m-top"><svg class="ic"><use href="#i-hospital"/></svg>异常就诊预警</span>
+              <div class="wrow"><span class="wi"><span class="wl">预警数</span><b class="wn" data-bind="suicide.warnVisit.w">0</b></span><span class="wi"><span class="wl">处置数</span><b class="wd" data-bind="suicide.warnVisit.d">0</b></span></div>
+            </div>
+            <div class="wcard">
+              <span class="m-top"><svg class="ic"><use href="#i-clip"/></svg>排摸联动处置次数</span>
+              <span class="wnum" data-bind="suicide.jointDisp">0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="flex:.9 1 0">
+        <div class="p-hd"><svg class="ic"><use href="#i-shield-check"/></svg><i class="no">4.</i><span class="tt">常态管控措施</span><span class="ln"></span></div>
+        <div class="p-bd">
+          <div class="hcard" style="flex:none">
+            <svg class="ic"><use href="#i-walk"/></svg><span class="lb">日常走访数</span>
+            <span class="nm" data-bind="suicide.visits">0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+        <!-- 其他（入所监测 · 流入/出圈/本区预警） -->
+        <section class="business-column side-pane" data-d="other">
+
+          <div class="panel" style="flex:1 1 0">
+            <div class="p-hd"><svg class="ic"><use href="#i-clip"/></svg><i class="no">1.</i><span class="tt">入所监测</span><span class="ln"></span></div>
+            <div class="p-bd">
+              <div class="minis c2" style="flex:none">
+                <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-pin"/></svg>本地入所</span><span class="m-num" data-bind="other.localIn">0</span></div>
+                <div class="mini"><span class="m-top"><svg class="ic"><use href="#i-building"/></svg>底库入所</span><span class="m-num" data-bind="other.baseIn">0</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel" style="flex:1 1 0">
+            <div class="p-hd"><svg class="ic"><use href="#i-bell"/></svg><i class="no">2.</i><span class="tt">预警管控情况</span><span class="ln"></span></div>
+            <div class="p-bd">
+              <div class="minis c3" style="flex:none">
+                <div class="wcard">
+                  <span class="m-top"><svg class="ic"><use href="#i-pin"/></svg>流入预警</span>
+                  <div class="wrow"><span class="wi"><span class="wl">预警数</span><b class="wn" data-bind="other.warn.0.w">0</b></span><span class="wi"><span class="wl">处置数</span><b class="wd" data-bind="other.warn.0.d">0</b></span></div>
+                </div>
+                <div class="wcard">
+                  <span class="m-top"><svg class="ic"><use href="#i-flag"/></svg>出圈预警</span>
+                  <div class="wrow"><span class="wi"><span class="wl">预警数</span><b class="wn" data-bind="other.warn.1.w">0</b></span><span class="wi"><span class="wl">处置数</span><b class="wd" data-bind="other.warn.1.d">0</b></span></div>
+                </div>
+                <div class="wcard">
+                  <span class="m-top"><svg class="ic"><use href="#i-users"/></svg>本区预警</span>
+                  <div class="wrow"><span class="wi"><span class="wl">预警数</span><b class="wn" data-bind="other.warn.2.w">0</b></span><span class="wi"><span class="wl">处置数</span><b class="wd" data-bind="other.warn.2.d">0</b></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel" style="flex:1.6 1 0">
+            <div class="p-hd"><svg class="ic"><use href="#i-chart"/></svg><span class="tt">近半年三类风险关注人员趋势</span><span class="ln"></span></div>
+            <div id="trendChart"></div>
+          </div>
+        </section>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= 数字详情弹窗 ================= -->
+  <div class="dm-mask" id="dmMask" style="display:none">
+    <div class="dm">
+      <div class="dm-hd">
+        <div class="dm-t"><span class="dm-tt" id="dmTitle">详情</span><span class="dm-cnt" id="dmCnt"></span></div>
+        <i class="dm-x" id="dmClose">×</i>
+      </div>
+      <div class="dm-qry">
+        <input id="dmKw" placeholder="输入关键字查询">
+        <select id="dmSex" style="display:none"><option value="0">性别全部</option><option value="1">男</option><option value="2">女</option></select>
+        <select id="dmSt"></select>
+        <button class="dm-btn" id="dmQuery">查 询</button>
+        <button class="dm-btn ghost" id="dmReset">重 置</button>
+      </div>
+      <div class="dm-bd">
+        <table class="dm-tb"><thead id="dmHead"></thead><tbody id="dmBody"></tbody></table>
+      </div>
+      <div class="dm-ft"><span id="dmPage"></span><div class="dm-pg"><button id="dmPrev">上一页</button><button id="dmNext">下一页</button></div></div>
+    </div>
+  </div>
+
+  <!-- ================= 统计口径说明弹窗 ================= -->
+  <div class="dm-mask" id="hmMask" style="display:none">
+    <div class="dm" style="width:600px">
+      <div class="dm-hd">
+        <div class="dm-t"><span class="dm-tt" id="hmTitle">统计口径说明</span></div>
+        <i class="dm-x" id="hmClose">×</i>
+      </div>
+      <div class="hm-body"><div class="hm-txt" id="hmTxt"></div></div>
+    </div>
+  </div>
+
+  <!-- ================= 地图预警详情弹窗 ================= -->
+  <div class="dm-mask" id="amMask" style="display:none">
+    <div class="dm" style="width:560px">
+      <div class="dm-hd">
+        <div class="dm-t"><span class="dm-tt" id="amTitle">实时预警详情</span><span class="dm-cnt" id="amNo"></span></div>
+        <i class="dm-x" id="amClose">×</i>
+      </div>
+      <div class="am-bd" id="amBody"></div>
+      <div class="am-ft">
+        <button class="dm-btn ghost" id="amMore">查看全部预警记录</button>
+        <button class="dm-btn" id="amOk">知 道 了</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ==================== 数据中心（后续替换真实接口只需改这里） ==================== */
+const dashboardData = {
+  basic: {
+    totalWcn: 293368,
+    local: 22398, localStudent: 22213, localNonStudent: 185,
+    other: 290970,
+    localCrime: 298, localHousehold: 256, inflow: 42, crimeStudent: 198, crimeNonStudent: 100
+  },
+  preventionSexual: {
+    total: 791, victim: 235, offender: 156, highRiskLove: 234, other: 134,
+    eduTotal: 2298, eduFemale: 1198, eduMale: 999,
+    warn: [
+      { name: "旅馆混住登记", w: 6, d: 6 },
+      { name: "频繁出入娱乐场所", w: 8, d: 6 },
+      { name: "深夜前科同行", w: 9, d: 9 }
+    ],
+    keyTalk: 15, keyClue: 21
+  },
+  crime: {
+    total: 376,
+    previous: 356, theft: 234, fight: 34, drugs: 33, prostitution: 23,
+    idle: 8, dropout: 6,
+    help: { care: 365, back: 2, revisit: 9, school: 1 },
+    warn: [
+      { name: "异常聚集", w: 8, d: 6 },
+      { name: "频繁出入娱乐场所", w: 8, d: 6 },
+      { name: "深夜前科同行", w: 6, d: 6 }
+    ],
+    visits: 1286
+  },
+  suicide: {
+    total: 123, education: 98, health: 35, police: 34, other: 23,
+    activities: 122, participants: 45048, support: 364,
+    warnVisit: { w: 6, d: 6 }, jointDisp: 4, visits: 268
+  },
+  /* 其他：入所监测 + 流入/出圈/本区预警 */
+  other: {
+    localIn: 46, baseIn: 18,
+    warn: [
+      { name: "流入预警", w: 5, d: 5 },
+      { name: "出圈预警", w: 3, d: 3 },
+      { name: "本区预警", w: 7, d: 6 }
+    ]
+  },
+  trend: {
+    months: ["1月", "2月", "3月", "4月", "5月", "6月"],
+    sexual:  [150, 225, 185, 300, 262, 362],
+    suicide: [118, 175, 238, 205, 298, 338],
+    crime:   [78, 132, 108, 186, 158, 218],
+    visits:  [56, 72, 64, 88, 80, 102, 92, 116, 108, 124, 118, 136]
+  }
+};
+
+const NOANIM = /noanim/.test(location.search);
+
+/* ==================== 工具 ==================== */
+const fmt = n => Math.round(n).toLocaleString("en-US");
+function getPath(obj, path) {
+  return path.split(".").reduce((o, k) => (o == null ? undefined : o[k]), obj);
+}
+
+/* ==================== 数字滚动 ==================== */
+function animateNum(el, to, dur) {
+  if (NOANIM) { el.textContent = fmt(to); return; }
+  const t0 = performance.now();
+  const ease = x => 1 - Math.pow(1 - x, 3);
+  (function step(t) {
+    const p = Math.min(1, (t - t0) / dur);
+    el.textContent = fmt(to * ease(p));
+    if (p < 1) requestAnimationFrame(step);
+  })(t0);
+}
+function bindNumbers() {
+  document.querySelectorAll("[data-bind]").forEach(el => {
+    const v = getPath(dashboardData, el.dataset.bind);
+    animateNum(el, +v || 0, 1400);
+  });
+}
+
+/* ==================== 时钟 ==================== */
+function tickClock() {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  const hm = p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  document.getElementById("clock").textContent =
+    d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + hm;
+  const u = document.getElementById("mapUpd");
+  if (u) u.textContent = hm;
+}
+
+/* ==================== 卡片四角装饰 ==================== */
+function injectCorners() {
+  /* 业务列内小面板(.panel)不注入四角高亮，仅保留基础信息卡、地图区与业务列外框 */
+  document.querySelectorAll(".basic-panel,.business-column,.map-area").forEach(el => {
+    ["tl", "tr", "bl", "br"].forEach(p =>
+      el.insertAdjacentHTML("beforeend", '<i class="crn ' + p + '"></i>'));
+  });
+}
+
+/* ==================== 等比缩放适配 ==================== */
+function resizeDashboard() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  document.getElementById("dashboard").style.transform =
+    "translate(-50%,-50%) scale(" + s + ")";
+}
+
+/* ==================== 趋势图（ECharts，失败时 SVG 兜底） ==================== */
+/* Tab 切换后容器才可见，需可见时再初始化 */
+let trendDone = false, sparkDone = false;
+function initTrendChart() {
+  const el = document.getElementById("trendChart");
+  if (trendDone || !el || !el.clientWidth) return false;
+  trendDone = true;
+  const T = dashboardData.trend;
+  if (window.echarts) {
+    const lg = (name, color, a0, a1) => ({
+      name, type: "line", smooth: true, symbol: "circle", symbolSize: 5,
+      data: T[name === "性侵" ? "sexual" : name === "自杀" ? "suicide" : "crime"],
+      lineStyle: { width: 2, color }, itemStyle: { color, borderColor: "#fff", borderWidth: 1 },
+      areaStyle: {
+        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          { offset: 0, color: a0 }, { offset: 1, color: a1 }
+        ])
+      }
+    });
+    echarts.init(el).setOption({
+      animation: !NOANIM, animationDuration: 1500,
+      grid: { left: 40, right: 16, top: 32, bottom: 26 },
+      legend: {
+        top: 0, right: 4, itemWidth: 14, itemHeight: 8, icon: "roundRect",
+        itemGap: 14, textStyle: { color: "#BCD9F2", fontSize: 12 }
+      },
+      xAxis: {
+        type: "category", boundaryGap: false, data: T.months,
+        axisLine: { lineStyle: { color: "rgba(24,144,255,.45)" } },
+        axisTick: { show: false }, axisLabel: { color: "#8FB6D9", fontSize: 12 }
+      },
+      yAxis: {
+        type: "value", max: 500, interval: 100,
+        splitLine: { lineStyle: { color: "rgba(24,144,255,.13)", type: "dashed" } },
+        axisLabel: { color: "#8FB6D9", fontSize: 12 }
+      },
+      series: [
+        lg("性侵", "#1890FF", "rgba(24,144,255,.28)", "rgba(24,144,255,.02)"),
+        lg("自杀", "#36CFC9", "rgba(54,207,201,.26)", "rgba(54,207,201,.02)"),
+        lg("犯罪", "#FFD666", "rgba(255,214,102,.22)", "rgba(255,214,102,.02)")
+      ]
+    });
+  } else {
+    el.innerHTML = svgTrend(T);
+  }
+}
+function svgTrend(T) {
+  const W = 560, H = 210, L = 38, R = 10, TP = 18, B = 178;
+  const xs = i => L + i * (W - L - R) / (T.months.length - 1);
+  const ys = v => B - v / 500 * (B - TP);
+  const lines = [["sexual", "#1890FF", ".22"], ["suicide", "#36CFC9", ".2"], ["crime", "#FFD666", ".18"]];
+  let g = "";
+  for (let v = 0; v <= 500; v += 100)
+    g += '<line x1="' + L + '" y1="' + ys(v) + '" x2="' + (W - R) + '" y2="' + ys(v) + '" stroke="rgba(24,144,255,.14)" stroke-dasharray="3 4"/>' +
+         '<text x="' + (L - 7) + '" y="' + (ys(v) + 3.5) + '" fill="#8FB6D9" font-size="10.5" text-anchor="end">' + v + "</text>";
+  T.months.forEach((m, i) =>
+    g += '<text x="' + xs(i) + '" y="' + (B + 16) + '" fill="#8FB6D9" font-size="10.5" text-anchor="middle">' + m + "</text>");
+  let s = "";
+  lines.forEach(([k, c, op]) => {
+    const pts = T[k].map((v, i) => xs(i) + "," + ys(v)).join(" ");
+    s += '<polygon points="' + L + "," + B + " " + pts + " " + (W - R) + "," + B + '" fill="' + c + '" opacity="' + op + '"/>' +
+         '<polyline points="' + pts + '" fill="none" stroke="' + c + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+    T[k].forEach((v, i) => s += '<circle cx="' + xs(i) + '" cy="' + ys(v) + '" r="2.6" fill="' + c + '"/>');
+  });
+  const leg = [["性侵", "#1890FF"], ["自杀", "#36CFC9"], ["犯罪", "#FFD666"]].map(([n, c], i) =>
+    '<rect x="' + (W - 150 + i * 48) + '" y="4" width="13" height="6" rx="2" fill="' + c + '"/>' +
+    '<text x="' + (W - 133 + i * 48) + '" y="12" fill="#BCD9F2" font-size="10.5">' + n + "</text>").join("");
+  return '<svg width="100%" height="100%" viewBox="0 0 ' + W + " " + H + '">' + g + s +
+    '<line x1="' + L + '" y1="' + B + '" x2="' + (W - R) + '" y2="' + B + '" stroke="rgba(24,144,255,.45)"/>' + leg + "</svg>";
+}
+
+/* ==================== 走访迷你走势 ==================== */
+function initSpark() {
+  const el = document.getElementById("sparkChart");
+  if (sparkDone || !el || !el.clientWidth) return false;
+  sparkDone = true;
+  const d = dashboardData.trend.visits;
+  if (window.echarts) {
+    echarts.init(el).setOption({
+      animation: !NOANIM, animationDuration: 1500,
+      grid: { left: 3, right: 3, top: 5, bottom: 3 },
+      xAxis: { type: "category", show: false, data: d.map((_, i) => i) },
+      yAxis: { type: "value", show: false },
+      series: [{
+        type: "line", smooth: true, symbol: "none", data: d,
+        lineStyle: { width: 1.6, color: "#36CFC9" },
+        areaStyle: { color: "rgba(54,207,201,.22)" }
+      }]
+    });
+  } else {
+    const W = 180, H = 52, mx = Math.max(...d);
+    const pts = d.map((v, i) => (4 + i * (W - 8) / (d.length - 1)) + "," + (H - 4 - v / mx * (H - 12))).join(" ");
+    el.innerHTML = '<svg width="100%" height="100%" viewBox="0 0 ' + W + " " + H + '">' +
+      '<polygon points="4,' + (H - 4) + " " + pts + " " + (W - 4) + "," + (H - 4) + '" fill="rgba(54,207,201,.2)"/>' +
+      '<polyline points="' + pts + '" fill="none" stroke="#36CFC9" stroke-width="1.6"/></svg>';
+  }
+}
+
+/* ==================== 数字点击 · 详情弹窗 ==================== */
+const DM_COLS = {
+  person:   ["姓名","性别","年龄","类别","户籍地","管控状态","更新时间"],
+  event:    ["时间","事项","地点","责任单位","状态","更新时间"],
+  activity: ["日期","活动名称","地点","覆盖人数","组织单位"],
+  visit:    ["日期","走访对象","走访人","方式","走访情况"]
+};
+const DM_MAP = {
+  "basic.totalWcn":["全量WCN人员明细","person"],
+  "basic.local":["生活在本地人员明细","person"],
+  "basic.localStudent":["生活在本地·在校学生","person"],
+  "basic.localNonStudent":["生活在本地·非在校人员","person"],
+  "basic.other":["外地生活人员明细","person"],
+  "basic.localCrime":["生活在本地前科人员","person"],
+  "basic.localHousehold":["本地户籍前科人员","person"],
+  "basic.inflow":["外来流入前科人员","person"],
+  "basic.crimeStudent":["在校学生前科人员","person"],
+  "basic.crimeNonStudent":["非在校前科人员","person"],
+  "preventionSexual.total":["性侵关注人员明细","person"],
+  "preventionSexual.victim":["性侵受害人名单","person"],
+  "preventionSexual.offender":["性侵行为人名单","person"],
+  "preventionSexual.highRiskLove":["高风险恋爱人员名单","person"],
+  "preventionSexual.other":["其他涉性侵风险人员","person"],
+  "preventionSexual.eduTotal":["防性侵宣教记录","activity"],
+  "preventionSexual.eduFemale":["女生宣教记录","activity"],
+  "preventionSexual.eduMale":["男生宣教记录","activity"],
+  "preventionSexual.keyTalk":["约谈高风险恋爱离校行为记录","event"],
+  "preventionSexual.keyClue":["涉未性侵风险预警核查处置记录","event"],
+  "crime.total":["防犯罪关注人员明细","person"],
+  "crime.previous":["前科人员名单","person"],
+  "crime.theft":["盗窃前科人员","person"],
+  "crime.fight":["斗殴前科人员","person"],
+  "crime.drugs":["吸毒前科人员","person"],
+  "crime.prostitution":["卖淫嫖娼前科人员","person"],
+  "crime.idle":["闲散人员名单","person"],
+  "crime.dropout":["辍学少年名单","person"],
+  "crime.help.care":["呵护帮教记录","event"],
+  "crime.help.back":["控辍保学劝返记录","event"],
+  "crime.help.revisit":["回访帮扶记录","event"],
+  "crime.help.school":["送专门学校人员","person"],
+  "crime.visits":["日常走访记录","visit"],
+  "suicide.total":["防自杀关注人员明细","person"],
+  "suicide.education":["教育安抚人员记录","person"],
+  "suicide.health":["卫健跟进行动记录","event"],
+  "suicide.police":["公安处置警情记录","event"],
+  "suicide.other":["其他高风险排除记录","person"],
+  "suicide.activities":["阳光心语活动记录","activity"],
+  "suicide.participants":["活动参与人员","person"],
+  "suicide.support":["高风险学生帮扶记录","person"],
+  "suicide.jointDisp":["排摸联动处置记录","event"],
+  "suicide.visits":["防自杀日常走访记录","visit"],
+  "other.localIn":["本地入所监测记录","person"],
+  "other.baseIn":["底库入所监测记录","person"]
+};
+const DM_POOL = {
+  surnames: ["王","李","张","刘","陈","杨","赵","黄","周","吴","徐","孙","马","朱","胡","郭","何","林","罗","郑"],
+  given: ["子涵","一诺","浩宇","欣怡","子轩","雨桐","梦琪","俊杰","思远","宇航","佳琪","梓萱","浩然","雪儿","小杰","静怡","文博","思琪","小燕","志强","雨欣","嘉豪","晓彤","子墨","春燕","海涛","丽娟","小红","志明","小芳"],
+  places: ["松阳县西屏街道","松阳县水南街道","松阳县望松街道","松阳县古市镇","松阳县玉岩镇","松阳县象溪镇","松阳县大东坝镇","松阳县新兴镇","松阳县叶村乡","松阳县赤寿乡","松阳县樟溪乡","松阳县竹源乡"],
+  placesOut: ["丽水市莲都区","丽水市青田县","丽水市龙泉市","丽水市缙云县","丽水市遂昌县","丽水市云和县","丽水市庆元县","丽水市景宁畲族自治县","省外"],
+  units: ["县公安局","西屏街道办","县妇联","县教育局","社区网格站","辖区派出所"],
+  acts: ["防性侵安全教育讲座","自护教育进校园","阳光心语课堂","法治宣传日活动","家长课堂","心理团辅活动"],
+  orgs: ["县教育局","西屏街道办","县妇联","团县委","县民政局"],
+  visitors: ["网格员","社区民警","社工","妇联干部","学校教师"]
+};
+const DM_ST = {
+  person: [["重点关注","r"],["跟进中","y"],["在册管控","b"],["已化解","g"]],
+  event:  [["已办结","g"],["处置中","y"],["升级关注","r"]],
+  visit:  [["情况正常","b"],["存在异常","y"],["重点关注","r"]]
+};
+function dmHash(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Math.abs(h)||7;}
+function dmRand(seed){let s=seed%2147483647;if(s<=0)s+=2147483646;return()=> (s=s*16807%2147483647)/2147483647;}
+function dmPick(rnd,arr){return arr[Math.floor(rnd()*arr.length)];}
+function dmName(rnd){return dmPick(rnd,DM_POOL.surnames)+dmPick(rnd,DM_POOL.given)+(rnd()>.6?dmPick(rnd,DM_POOL.given):"");}
+function dmDate(rnd){const m=rnd()>.45?9:8,d=1+Math.floor(rnd()*(m===9?22:31));return "2026-"+String(m).padStart(2,"0")+"-"+String(d).padStart(2,"0");}
+function dmTime(rnd){return String(Math.floor(rnd()*24)).padStart(2,"0")+":"+String(Math.floor(rnd()*60)).padStart(2,"0");}
+function dmTagOf(title){return title.replace(/(明细|名单|记录|人员|信息)/g,"")||"重点关注";}
+/* 本地=丽水松阳；特定指标全本地/全外地，其余按比例混合 */
+const DM_ALL_LOCAL = ["basic.local","basic.localStudent","basic.localNonStudent","basic.localCrime","basic.localHousehold","basic.crimeStudent","basic.crimeNonStudent"];
+const DM_ALL_OUT = ["basic.inflow","basic.other"];
+function dmPlace(rnd){
+  const pk = dmState.pathKey;
+  if(DM_ALL_LOCAL.indexOf(pk)>=0) return dmPick(rnd,DM_POOL.places);
+  if(DM_ALL_OUT.indexOf(pk)>=0) return dmPick(rnd,DM_POOL.placesOut);
+  return dmPick(rnd, rnd()>.42 ? DM_POOL.places : DM_POOL.placesOut);
+}
+const dmState = { title:"", type:"person", tag:"", total:0, page:1, size:10, kw:"", st:0, sex:0, pages:1 };
+
+function dmMakeRow(rnd,type,tag){
+  const nm=dmName(rnd), date=dmDate(rnd), tm=dmTime(rnd);
+  const st=dmPick(rnd,DM_ST[type]||DM_ST.person);
+  if(type==="event") return [date+" "+tm, tag+"-"+(1001+Math.floor(rnd()*8999)), dmPlace(rnd), dmPick(rnd,DM_POOL.units), st, date+" "+tm];
+  if(type==="activity") return [date, dmPick(rnd,DM_POOL.acts), dmPlace(rnd), (20+Math.floor(rnd()*280))+" 人", dmPick(rnd,DM_POOL.orgs)];
+  if(type==="visit") return [date, nm, dmPick(rnd,DM_POOL.visitors), dmPick(rnd,["上门入户","电话回访","视频连线"]), st];
+  return [nm, rnd()>.5?"男":"女", 6+Math.floor(rnd()*12), tag, dmPlace(rnd), st, date+" "+tm];
+}
+function dmApplyQry(type,vals){
+  const {kw,st,sex}=dmState;
+  if(sex && type==="person"){
+    const sv = sex===1?"男":"女";
+    if(vals[1]!==sv) return false;
+  }
+  if(kw){
+    let hit=false;
+    for(const v of vals){ if(typeof v==="string" && v.indexOf(kw)>=0){hit=true;break;} }
+    if(!hit) return false;
+  }
+  if(st>0){
+    if(type==="activity"){ if(vals[4]!==DM_POOL.orgs[st-1]) return false; }
+    else{
+      const stl=(DM_ST[type]||DM_ST.person)[st-1];
+      if(!stl) return false;
+      if(!vals.some(v=>Array.isArray(v)&&v[0]===stl[0])) return false;
+    }
+  }
+  return true;
+}
+
+function dmBuildRows(){
+  const {type,tag,page,size,kw,st,sex} = dmState;
+  const filtered = !!(kw || st>0 || sex);
+  if(filtered){
+    const rnd = dmRand(dmHash(dmState.pathKey+"~f"));
+    const pool=[];
+    for(let i=0;i<60;i++) pool.push(dmMakeRow(rnd,type,tag));
+    const hit = pool.filter(r=>dmApplyQry(type,r));
+    return {rows: hit.slice((page-1)*size, page*size), total: hit.length, filtered:true};
+  }
+  const rnd = dmRand(dmHash(dmState.pathKey)+page*7919);
+  const rows=[];
+  for(let i=0;i<size;i++) rows.push(dmMakeRow(rnd,type,tag));
+  return {rows, total:dmState.total, filtered:false};
+}
+function dmRender(){
+  const {title,type,total,page,size} = dmState;
+  const res = dmBuildRows();
+  document.getElementById("dmTitle").textContent = title;
+  document.getElementById("dmCnt").textContent = (res.filtered ? "筛选出 " + res.total.toLocaleString() + " 条" : "共 " + total.toLocaleString() + " 条") + " · 演示数据";
+  document.getElementById("dmHead").innerHTML = "<tr><th>序号</th>" + DM_COLS[type].map(c=>"<th>"+c+"</th>").join("") + "</tr>";
+  document.getElementById("dmBody").innerHTML = res.rows.length ? res.rows.map((r,i)=>{
+    const no = (page-1)*size + i + 1;
+    const tds = r.map(v=>{
+      if(Array.isArray(v)) return '<td><span class="dm-tag '+v[1]+'">'+v[0]+'</span></td>';
+      return "<td>"+v+"</td>";
+    });
+    return "<tr><td>"+no+"</td>"+tds.join("")+"</tr>";
+  }).join("") : '<tr><td colspan="9" style="text-align:center;color:#8FB6D9;padding:26px 0;letter-spacing:2px;">暂无符合条件的数据</td></tr>';
+  const pages = Math.max(1, Math.ceil(res.total/size));
+  dmState.pages = pages;
+  document.getElementById("dmPage").textContent = "第 " + page + " / " + pages + " 页";
+  document.getElementById("dmPrev").disabled = page<=1;
+  document.getElementById("dmNext").disabled = page>=pages;
+}
+function dmCorners(dm){
+  if(!dm || dm.dataset.crn) return;
+  dm.dataset.crn="1";
+  ["tl","tr","bl","br"].forEach(p=>{const i=document.createElement("i");i.className="crn "+p;dm.appendChild(i);});
+}
+function dmOpen(path){
+  let title, type, total;
+  let m = path.match(/^(\w+)\.warn\.(\d+)\.([wd])$/);
+  if(m){
+    const grp = dashboardData[m[1]], it = grp && grp.warn && grp.warn[+m[2]];
+    if(!it) return;
+    title = it.name + (m[3]==="w" ? " · 预警记录" : " · 处置记录"); type="event"; total = m[3]==="w" ? it.w : it.d;
+  }else if((m = path.match(/^suicide\.warnVisit\.([wd])$/))){
+    const it = dashboardData.suicide.warnVisit;
+    title = "异常警报诊治预警" + (m[1]==="w" ? " · 预警记录" : " · 处置记录"); type="event"; total = m[1]==="w" ? it.w : it.d;
+  }else{
+    const conf = DM_MAP[path];
+    if(!conf) return;
+    title = conf[0]; type = conf[1]; total = getPath(dashboardData, path) || 0;
+  }
+  dmState.pathKey = path; dmState.title = title; dmState.type = type;
+  dmState.tag = dmTagOf(title); dmState.total = total; dmState.page = 1;
+  /* 重置查询行并按类型填充状态下拉 */
+  dmState.kw=""; dmState.st=0; dmState.sex=0;
+  document.getElementById("dmKw").value = "";
+  const sexEl = document.getElementById("dmSex");
+  sexEl.value = "0"; sexEl.style.display = type==="person" ? "" : "none";
+  const stOpts = type==="activity" ? ["全部单位"].concat(DM_POOL.orgs) : ["全部状态"].concat((DM_ST[type]||DM_ST.person).map(s=>s[0]));
+  const stEl = document.getElementById("dmSt");
+  stEl.innerHTML = stOpts.map((o,i)=>'<option value="'+i+'">'+o+'</option>').join("");
+  stEl.value = "0";
+  dmCorners(document.querySelector("#dmMask .dm"));
+  dmRender();
+  document.getElementById("dmMask").style.display = "block";
+}
+function dmClose(){ document.getElementById("dmMask").style.display = "none"; }
+function bindDetailClicks(){
+  document.querySelectorAll("[data-bind]").forEach(el=>{
+    const p = el.getAttribute("data-bind");
+    const ok = DM_MAP[p] || /^(preventionSexual|crime|other)\.warn\.\d+\.[wd]$/.test(p) || /^suicide\.warnVisit\.[wd]$/.test(p);
+    if(!ok) return;
+    el.classList.add("clk");
+    el.title = "点击查看详情";
+    el.addEventListener("click", ()=>dmOpen(p));
+  });
+  document.getElementById("dmClose").addEventListener("click", dmClose);
+  document.getElementById("dmMask").addEventListener("click", e=>{ if(e.target===e.currentTarget) dmClose(); });
+  document.addEventListener("keydown", e=>{ if(e.key==="Escape"){ dmClose(); document.getElementById("hmMask").style.display="none"; document.getElementById("amMask").style.display="none"; } });
+  document.getElementById("dmPrev").addEventListener("click", ()=>{ if(dmState.page>1){dmState.page--;dmRender();} });
+  document.getElementById("dmNext").addEventListener("click", ()=>{
+    if(dmState.page < dmState.pages){dmState.page++;dmRender();}
+  });
+  /* 查询行 */
+  function dmDoQuery(){
+    dmState.kw = document.getElementById("dmKw").value.trim();
+    dmState.sex = +document.getElementById("dmSex").value || 0;
+    dmState.st = +document.getElementById("dmSt").value || 0;
+    dmState.page = 1;
+    dmRender();
+  }
+  document.getElementById("dmQuery").addEventListener("click", dmDoQuery);
+  document.getElementById("dmReset").addEventListener("click", ()=>{
+    document.getElementById("dmKw").value = "";
+    document.getElementById("dmSex").value = "0";
+    document.getElementById("dmSt").value = "0";
+    dmDoQuery();
+  });
+  document.getElementById("dmKw").addEventListener("keydown", e=>{ if(e.key==="Enter") dmDoQuery(); });
+  document.getElementById("dmSex").addEventListener("change", dmDoQuery);
+  document.getElementById("dmSt").addEventListener("change", dmDoQuery);
+}
+
+/* ==================== 指标统计口径说明 ==================== */
+/* [标题, 引言, 编号条目数组(可为 null=单行)] */
+const TIP_MAP = {
+  totalWcn:     ["全量WCN","全量WCN指：",["户籍在松阳","暂住登记在松阳","学籍在松阳","对接的全省盗窃类前科WCN"]],
+  local:        ["生活在本地（含就读）","生活在本地（含就读）指：",["户籍在松阳","暂住登记在松阳","学籍在松阳的WCN"]],
+  localCrime:   ["生活在本地前科（含就读）","生活在本地前科（含就读）指：",["户籍在松阳的前科WCN","暂住登记在松阳的前科WCN","学籍在松阳的前科WCN"]],
+  crimeStudent: ["在校生","在校生指学籍在松阳的前科在校生",null]
+};
+function openTip(key){
+  const conf = TIP_MAP[key];
+  if(!conf) return;
+  document.getElementById("hmTitle").textContent = conf[0] + " · 统计口径";
+  let html = '<div class="hm-intro">'+conf[1]+'</div>';
+  if(conf[2] && conf[2].length) html += conf[2].map((it,i)=>'<div class="hm-li">'+(i+1)+'）'+it+'；</div>').join("");
+  document.getElementById("hmTxt").innerHTML = html;
+  dmCorners(document.querySelector("#hmMask .dm"));
+  document.getElementById("hmMask").style.display = "block";
+}
+document.querySelectorAll(".tip").forEach(el=>{
+  el.addEventListener("click", e=>{ e.stopPropagation(); openTip(el.dataset.tip); });
+});
+document.getElementById("hmClose").addEventListener("click", ()=>{ document.getElementById("hmMask").style.display="none"; });
+document.getElementById("hmMask").addEventListener("click", e=>{ if(e.target===e.currentTarget) e.currentTarget.style.display="none"; });
+
+/* ==================== 预警地图（高德底图 · 防性侵/防犯罪/防自杀 三维度切换） ==================== */
+/* 松阳县行政边界（简化自公开行政区划数据） */
+const MAP_BOUND = [[119.6150,28.5272],[119.5742,28.5239],[119.5685,28.5323],[119.5417,28.5330],[119.5349,28.5557],[119.5146,28.5617],[119.4999,28.5487],[119.4947,28.5556],[119.4574,28.5556],[119.4546,28.5685],[119.4601,28.5845],[119.4442,28.5947],[119.4329,28.5893],[119.4192,28.5939],[119.4079,28.5852],[119.3866,28.6041],[119.3520,28.5888],[119.2923,28.5378],[119.2848,28.5195],[119.2742,28.5241],[119.2725,28.5037],[119.2455,28.5027],[119.2348,28.4854],[119.2401,28.4714],[119.2319,28.4588],[119.2335,28.4311],[119.2199,28.4172],[119.2277,28.4063],[119.2233,28.3969],[119.2080,28.3917],[119.1855,28.3690],[119.1842,28.3247],[119.1723,28.3033],[119.1815,28.2849],[119.1996,28.2637],[119.2122,28.2597],[119.2186,28.2639],[119.2098,28.2864],[119.2152,28.2924],[119.2654,28.2821],[119.2748,28.2768],[119.2800,28.2583],[119.2913,28.2434],[119.3305,28.2514],[119.3543,28.2400],[119.3704,28.2444],[119.3804,28.2592],[119.3959,28.2507],[119.3935,28.2406],[119.4075,28.2505],[119.4242,28.2410],[119.4401,28.2397],[119.4526,28.2663],[119.4764,28.2603],[119.5037,28.2699],[119.5448,28.2637],[119.5506,28.2688],[119.5497,28.3078],[119.5899,28.3098],[119.6138,28.3033],[119.6537,28.3133],[119.6927,28.3035],[119.7007,28.3071],[119.7097,28.3134],[119.7115,28.3224],[119.7045,28.3560],[119.6954,28.3682],[119.6833,28.4110],[119.6964,28.4322],[119.6937,28.4481],[119.6856,28.4605],[119.6700,28.4692],[119.6388,28.4713],[119.6243,28.4625],[119.6249,28.4868],[119.6174,28.5020],[119.6214,28.5146],[119.6150,28.5272]];
+/* 视图略向右偏，使松阳县区域落在右侧流水浮层之外的空白区 */
+const MAP_VIEW = { center:[28.4219,119.592], zoom:11 };
+const MAP_BOUND_LL = MAP_BOUND.map(p => [p[1], p[0]]);
+/* 3 街道 + 5 镇 + 4 乡（坐标为乡镇街道大致中心，用于预警点位落图） */
+const MAP_TOWNS = [
+  { n:"赤寿乡",   s:"赤寿",   ll:[28.565,119.462] },
+  { n:"古市镇",   s:"古市",   ll:[28.552,119.500] },
+  { n:"樟溪乡",   s:"樟溪",   ll:[28.542,119.575] },
+  { n:"新兴镇",   s:"新兴",   ll:[28.520,119.300] },
+  { n:"望松街道", s:"望松",   ll:[28.487,119.492] },
+  { n:"象溪镇",   s:"象溪",   ll:[28.400,119.672] },
+  { n:"玉岩镇",   s:"玉岩",   ll:[28.360,119.240] },
+  { n:"西屏街道", s:"西屏",   seat:1, ll:[28.450,119.485] },
+  { n:"水南街道", s:"水南",   ll:[28.418,119.487] },
+  { n:"叶村乡",   s:"叶村",   ll:[28.465,119.580] },
+  { n:"竹源乡",   s:"竹源",   ll:[28.340,119.560] },
+  { n:"大东坝镇", s:"大东坝", ll:[28.300,119.300] }
+];
+const DIMS = {
+  sex:   { n:"防性侵", icon:"i-shield-heart", color:"#B47CFF" },
+  crime: { n:"防犯罪", icon:"i-shield-alert", color:"#FFC53D" },
+  sui:   { n:"防自杀", icon:"i-heart-pulse",  color:"#FF6B8A" },
+  other: { n:"其他",   icon:"i-dots",         color:"#36CFC9" }
+};
+/* 未筛选（默认）：地图与流水按时间倒序展示三类全部预警；点 Tab 后只看所选类型 */
+const DIM_ALL = { n:"全部", icon:"i-dots", color:"#5CD5FF" };
+const dimCfg = d => d === "all" ? DIM_ALL : DIMS[d];
+const MAP_TYPES = [
+  { id:"hotel",  cat:"sex",   name:"旅馆混住登记",     path:"preventionSexual.warn.0.w", icon:"i-bed",
+    spots:["松州宾馆","西屏商务酒店","望松旅社","古市客栈","南城快捷酒店"],
+    desc:e => "检测到WCN <b>"+e.who+"</b> 在 <b>"+e.spot+"</b> 与他人同住且未落实实名登记，存在涉性侵风险。" },
+  { id:"ent",    cat:"sex",   name:"频繁出入娱乐场所", path:"preventionSexual.warn.1.w", icon:"i-building",
+    spots:["星光KTV","蓝调酒吧","帝豪会所","星空网吧","夜宴娱乐城"],
+    desc:e => "检测到WCN <b>"+e.who+"</b> 近30日内 <b>"+e.cnt+"</b> 次出入 <b>"+e.spot+"</b>，已超出预警阈值。" },
+  { id:"night",  cat:"sex",   name:"深夜前科同行",     path:"preventionSexual.warn.2.w", icon:"i-moon",
+    spots:["新华路夜市段","松阳大道南段","文昌路酒吧街","古市镇府前街"],
+    desc:e => "检测到WCN <b>"+e.who+"</b> 于深夜时段在 <b>"+e.spot+"</b> 与前科人员同行，存在被侵害风险。" },
+  { id:"crowd",  cat:"crime", name:"异常聚集",         path:"crime.warn.0.w", icon:"i-users",
+    spots:["人民广场周边","体育馆西门","新兴镇工业园路口","水南街道网吧街"],
+    desc:e => "检测到WCN <b>"+e.who+"</b> 等 <b>"+e.cnt+"</b> 人在 <b>"+e.spot+"</b> 异常聚集，存在结伙违法风险。" },
+  { id:"ent2",   cat:"crime", name:"频繁出入娱乐场所", path:"crime.warn.1.w", icon:"i-building",
+    spots:["星光KTV","蓝调酒吧","帝豪会所","星空网吧"],
+    desc:e => "检测到WCN <b>"+e.who+"</b> 近30日内 <b>"+e.cnt+"</b> 次出入 <b>"+e.spot+"</b>，存在结交不良人员风险。" },
+  { id:"night2", cat:"crime", name:"深夜前科同行",     path:"crime.warn.2.w", icon:"i-moon",
+    spots:["新华路夜市段","松阳大道南段","文昌路酒吧街"],
+    desc:e => "检测到WCN <b>"+e.who+"</b> 深夜在 <b>"+e.spot+"</b> 与盗窃前科人员同行，存在共同作案风险。" },
+  { id:"visit",  cat:"sui",   name:"异常就诊预警",     path:"suicide.warnVisit.w", icon:"i-hospital",
+    spots:["松阳县人民医院","松阳县中医院","松阳县妇幼保健院","古市中心卫生院"],
+    desc:e => "检测到WCN <b>"+e.who+"</b> 在 <b>"+e.spot+"</b> 因 <b>"+e.cnt+"</b> 次异常就诊记录触发预警，需重点关注。" },
+  { id:"inflow", cat:"other", name:"流入预警",         path:"other.warn.0.w", icon:"i-pin",
+    spots:["松阳高速出口","松阳客运中心","古市收费站","象溪省道卡口"],
+    desc:e => "监测到WCN <b>"+e.who+"</b> 经 <b>"+e.spot+"</b> 流入本县辖区，触发流入预警。" },
+  { id:"outflow", cat:"other", name:"出圈预警",        path:"other.warn.1.w", icon:"i-flag",
+    spots:["县域西侧边界","县域北侧边界","松阳大道出城口"],
+    desc:e => "监测到WCN <b>"+e.who+"</b> 越过 <b>"+e.spot+"</b> 离开管控圈层，触发出圈预警。" },
+  { id:"localw", cat:"other", name:"本区预警",         path:"other.warn.2.w", icon:"i-users",
+    spots:["西屏街道重点区域","水南街道商圈","望松街道工业园"],
+    desc:e => "监测到WCN <b>"+e.who+"</b> 在 <b>"+e.spot+"</b> 触发本区管控预警。" }
+];
+const MAP_LV = [["高风险","r"],["中风险","y"],["低风险","b"]];
+const MAP_UNITS = ["县公安局","县教育局","县妇联","西屏街道办","辖区派出所"];
+const MAP_PUSH = ["系统弹窗","声音报警","平台消息","短信通知"];
+/* 首屏种子预警：[类型下标, 乡镇下标] */
+const MAP_SEED = [[0,7],[1,9],[2,10],[0,8],[1,1],[2,5],[3,8],[4,0],[5,7],[3,4],[4,11],[6,7],[6,5],[6,10],[6,6],[7,6],[8,11],[9,7],[7,4]];
+const MAP_AGO  = [3,8,13,19,27,35,7,15,22,32,46,5,11,29,52,6,17,25,39];
+const mapState = { list:[], dim:"all", nextId:1, timer:null, cur:null, map:null, mkLayer:null, region:null, glow:null };
+
+const mapRand = seed => { let s = seed % 2147483647; if(s <= 0) s += 2147483646; return () => (s = s * 16807 % 2147483647) / 2147483647; };
+const mapHM = d => { const p = n => String(n).padStart(2,"0"); return p(d.getHours()) + ":" + p(d.getMinutes()); };
+const mapFull = d => { const p = n => String(n).padStart(2,"0"); return d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()); };
+
+function mapMakeAlert(rnd, when, tIdx, townIdx){
+  const ty = MAP_TYPES[tIdx], town = MAP_TOWNS[townIdx];
+  return {
+    uid: mapState.nextId,
+    no: "YJ-202609-" + String(1000 + mapState.nextId++).slice(-4),
+    type: ty, town, spot: dmPick(rnd, ty.spots),
+    who: dmPick(rnd, DM_POOL.surnames) + dmPick(rnd, DM_POOL.given),
+    sex: rnd() > .45 ? "男" : "女", age: 6 + Math.floor(rnd() * 12), cnt: 3 + Math.floor(rnd() * 5),
+    lv: rnd() > .6 ? MAP_LV[0] : (rnd() > .35 ? MAP_LV[1] : MAP_LV[2]),
+    unit: dmPick(rnd, MAP_UNITS),
+    push: rnd() > .5 ? [MAP_PUSH[0], MAP_PUSH[1], MAP_PUSH[2]] : [MAP_PUSH[0], MAP_PUSH[1]],
+    status: rnd() > .45 ? "待处置" : (rnd() > .45 ? "处置中" : "已办结"),
+    t: when,
+    ll: [town.ll[0] + (rnd() - .5) * .011, town.ll[1] + (rnd() - .5) * .015]
+  };
+}
+
+/* 地图预警点位（默认=三类全展示；点 Tab 后=只看该类型） */
+function mapRenderMk(){
+  const lay = mapState.mkLayer; if(!lay) return;
+  lay.clearLayers();
+  const all = mapState.dim === "all";
+  mapState.list.filter(a => all || a.type.cat === mapState.dim).slice(0, all ? 16 : 12).forEach(a => {
+    const mk = L.marker(a.ll, {
+      icon: L.divIcon({ className:"mk-ic " + a.type.cat + (a.isNew ? " new" : ""),
+        html:'<i class="mkbox"><i class="rk"></i><i class="rk d2"></i><i class="dot"></i></i>', iconSize:[0,0] }),
+      keyboard:false, riseOnHover:true
+    });
+    mk.bindTooltip(a.type.name + " · " + a.town.n + " · " + mapHM(a.t), { direction:"top", offset:[0,-6], className:"mk-tip" });
+    mk.on("click", () => mapDetail(a));
+    mk.addTo(lay);
+    a._mk = mk;
+    if(a.isNew){
+      mk.openTooltip();
+      if(!NOANIM) setTimeout(() => { a.isNew = false; if(mk._map) mk.closeTooltip(); mapRenderMk(); mapRenderFeed(); }, 5000);
+    }
+  });
+}
+function mapRenderFeed(){
+  const box = document.getElementById("mapFeed"); if(!box) return;
+  const all = mapState.dim === "all";
+  /* 按时间倒序 */
+  const list = mapState.list.slice().sort((a,b) => b.t - a.t).filter(a => all || a.type.cat === mapState.dim);
+  box.innerHTML = list.length ? list.slice(0,40).map(a =>
+    '<div class="fd-row ' + a.type.cat + (a.isNew ? " enter" : "") + '" data-id="' + a.uid + '">' +
+      '<span class="fd-tm">' + mapHM(a.t) + '</span>' +
+      '<span class="fd-cat">' + DIMS[a.type.cat].n + '</span>' +
+      '<span class="fd-nm">' + a.type.name + '</span>' +
+      '<span class="fd-pl">' + a.town.n + '</span>' +
+      '<span class="dm-tag ' + a.lv[1] + '">' + a.lv[0] + '</span>' +
+    '</div>').join("") : '<div class="fd-empty">暂无该类型预警</div>';
+  box.querySelectorAll(".fd-row").forEach(r => r.addEventListener("click", () => {
+    const a = mapState.list.find(x => x.uid === +r.dataset.id);
+    if(a) mapDetail(a);
+  }));
+  document.getElementById("feedCnt").textContent = list.length + " 条";
+  /* 类型标识：已按类型筛选时显示，可点击返回全部预警流水 */
+  const cfg = dimCfg(mapState.dim);
+  const dimEl = document.getElementById("feedDim");
+  const isAll = mapState.dim === "all";
+  dimEl.innerHTML = cfg.n + (isAll ? "" : '<i>✕</i>');
+  dimEl.style.color = cfg.color;
+  dimEl.classList.toggle("clk", !isAll);
+  dimEl.title = isAll ? "" : "点击返回全部预警流水";
+}
+function mapRenderStat(){
+  const hourAgo = Date.now() - 3600000;
+  const all = mapState.dim === "all";
+  const cur = mapState.list.filter(a => all || a.type.cat === mapState.dim);
+  document.getElementById("mapWarnN").textContent = cur.filter(a => a.t >= hourAgo).length;
+  document.getElementById("mapTodoN").textContent = cur.filter(a => a.status === "待处置").length;
+}
+function mapRender(){ mapRenderMk(); mapRenderFeed(); mapRenderStat(); }
+/* Tab 切换：点类型只看该类型；再次点击同一 Tab 取消筛选（回到三类全部） */
+function mapSetDim(d){
+  if(d !== "all" && !DIMS[d]) return;
+  const prev = mapState.dim;
+  if(d !== "all" && prev === d) d = "all";   /* 再次点击同一 Tab → 取消筛选，回到三类全部 */
+  mapState.dim = d;
+  const c = dimCfg(d).color;
+  if(mapState.region) mapState.region.setStyle({ color:c, fillColor:c, fillOpacity:d === "all" ? .07 : .1 });
+  if(mapState.glow) mapState.glow.setStyle({ color:c, opacity:.22 });
+  document.querySelectorAll("#sideTabs .st").forEach(el => el.classList.toggle("on", el.dataset.d === d));
+  const pane = d === "all" ? "sex" : d;   /* 未筛选时右侧停留在防性侵内容页 */
+  document.querySelectorAll(".side-pane").forEach(el => el.classList.toggle("on", el.dataset.d === pane));
+  if(pane === "other") initTrendChart();
+  else if(pane === "crime") initSpark();
+  mapRenderMk(); mapRenderFeed(); mapRenderStat();
+}
+
+function mapToastShow(a){
+  const box = document.getElementById("mapToast"); if(!box) return;
+  const el = document.createElement("div");
+  el.className = "mk-toast " + a.type.cat;
+  el.innerHTML = '<svg class="ic"><use href="#' + a.type.icon + '"/></svg>' +
+    '<div><div class="t1">实时预警 · ' + a.type.name + '</div>' +
+    '<div class="t2">松阳县' + a.town.n + ' · ' + a.spot + ' · ' + mapHM(a.t) + ' · ' + a.lv[0] + '</div></div>';
+  box.appendChild(el);
+  while(box.children.length > 2) box.removeChild(box.firstChild);
+  if(NOANIM) return;
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 520); }, 4300);
+}
+/* 实时推送：默认三类轮流推送；筛选后只推所选类型 */
+function mapPush(){
+  const all = mapState.dim === "all";
+  const pool = MAP_TYPES.map((t,i) => (all || t.cat === mapState.dim) ? i : -1).filter(i => i >= 0);
+  const rnd = mapRand((mapState.nextId * 7919 + Math.floor(Date.now() / 1000)) % 2147483647);
+  const a = mapMakeAlert(rnd, new Date(), pool[mapState.nextId % pool.length], (mapState.nextId * 5) % MAP_TOWNS.length);
+  a.isNew = true;
+  mapState.list.unshift(a);
+  if(mapState.list.length > 60) mapState.list.length = 60;
+  mapRender();
+  mapToastShow(a);
+}
+function mapDetail(a){
+  mapState.cur = a;
+  document.getElementById("amTitle").textContent = a.type.name;
+  document.getElementById("amNo").textContent = a.no;
+  const it = (k,v) => '<div class="am-it"><span class="k">' + k + '</span><span class="v">' + v + '</span></div>';
+  document.getElementById("amBody").innerHTML =
+    '<div class="am-desc">' + a.type.desc({ who: a.who + "（" + a.sex + "，" + a.age + "岁）", spot: a.spot, cnt: a.cnt }) + '</div>' +
+    '<div class="am-grid">' +
+      it("所属维度", DIMS[a.type.cat].n) +
+      it("预警等级", '<span class="dm-tag ' + a.lv[1] + '">' + a.lv[0] + '</span>') +
+      it("触发时间", mapFull(a.t)) +
+      it("处置状态", a.status) +
+      it("触发乡镇", "松阳县" + a.town.n) +
+      it("责任单位", a.unit) +
+      '<div class="am-it full"><span class="k">触发地点</span><span class="v">松阳县' + a.town.n + ' · ' + a.spot + '</span></div>' +
+      it("涉及对象", a.who + "（" + a.sex + "，" + a.age + "岁）") +
+      it("处置时限", a.lv[0] === "高风险" ? "2 小时内" : "24 小时内") +
+      '<div class="am-it full"><span class="k">推送渠道</span><span class="v">' + a.push.join(" / ") + '</span></div>' +
+    '</div>';
+  dmCorners(document.querySelector("#amMask .dm"));
+  document.getElementById("amMask").style.display = "block";
+  document.querySelectorAll("#mapFeed .fd-row.on").forEach(e => e.classList.remove("on"));
+  const row = document.querySelector('#mapFeed .fd-row[data-id="' + a.uid + '"]');
+  if(row) row.classList.add("on");
+  mapState.list.forEach(x => { if(x._mk && x !== a && x._mk._map) x._mk.closeTooltip(); });
+  if(a._mk && a._mk._map) a._mk.openTooltip();
+}
+function mapClose(){
+  document.getElementById("amMask").style.display = "none";
+  if(mapState.cur && mapState.cur._mk && mapState.cur._mk._map) mapState.cur._mk.closeTooltip();
+}
+/* 地图初始化（高德底图 + 县域边界 + 乡镇节点） */
+function mapInitLeaflet(){
+  if(!window.L) return false;
+  const lm = L.map("leafMap", {
+    center: MAP_VIEW.center, zoom: MAP_VIEW.zoom, zoomSnap:.25, zoomDelta:.5, minZoom:8, maxZoom:15,
+    zoomControl:false, attributionControl:false, dragging:false, scrollWheelZoom:false,
+    doubleClickZoom:false, boxZoom:false, keyboard:false, touchZoom:false, tap:false,
+    zoomAnimation: !NOANIM, fadeAnimation: !NOANIM, markerZoomAnimation: !NOANIM
+  });
+  /* 高德卫星影像底图 + 路网注记图层（注记层置于影像之上、矢量边界之下） */
+  lm.createPane("lblPane");
+  lm.getPane("lblPane").style.zIndex = 350;
+  L.tileLayer("https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}",
+    { subdomains:["1","2","3","4"], maxZoom:18, className:"tile-sat" }).addTo(lm);
+  L.tileLayer("https://webst0{s}.is.autonavi.com/appmaptile?style=8&x={x}&y={y}&z={z}",
+    { subdomains:["1","2","3","4"], maxZoom:18, className:"tile-lbl", pane:"lblPane" }).addTo(lm);
+  mapState.glow = L.polygon(MAP_BOUND_LL, { color:"#5CD5FF", weight:11, opacity:.22, fill:false, interactive:false }).addTo(lm);
+  mapState.region = L.polygon(MAP_BOUND_LL, { color:"#5CD5FF", weight:2.6, opacity:1, fillColor:"#4FC3FF", fillOpacity:.1, interactive:false }).addTo(lm);
+  const towns = L.layerGroup().addTo(lm);
+  MAP_TOWNS.forEach(t => {
+    if(t.seat) L.marker(t.ll, { interactive:false, keyboard:false,
+      icon:L.divIcon({ className:"town-ic", html:'<i class="seat-ring"></i>', iconSize:[0,0] }) }).addTo(towns);
+    L.circleMarker(t.ll, { radius:t.seat ? 4 : 2.4, color:"rgba(200,238,255,.95)", weight:1,
+      fillColor:t.seat ? "#FFFFFF" : "#BFE7FF", fillOpacity:.92, interactive:true })
+      .bindTooltip(t.n, { direction:"right", offset:[6,0], className:"town-lb" + (t.seat ? " seat" : "") })
+      .addTo(towns);
+  });
+  mapState.mkLayer = L.layerGroup().addTo(lm);
+  mapState.map = lm;
+  return true;
+}
+function mapStart(){
+  const rnd = mapRand(20260908), now = Date.now();
+  MAP_SEED.forEach((s,i) => mapState.list.push(mapMakeAlert(rnd, new Date(now - MAP_AGO[i] * 60000), s[0], s[1])));
+  mapState.list.sort((a,b) => b.t - a.t);
+  mapInitLeaflet();
+  mapSetDim(mapState.dim);
+  document.getElementById("amClose").addEventListener("click", mapClose);
+  document.getElementById("amOk").addEventListener("click", mapClose);
+  document.getElementById("amMask").addEventListener("click", e => { if(e.target === e.currentTarget) mapClose(); });
+  document.getElementById("amMore").addEventListener("click", () => { const a = mapState.cur; mapClose(); if(a) dmOpen(a.type.path); });
+  document.getElementById("mzIn").addEventListener("click", () => { if(mapState.map && mapState.map.getZoom() < 15) mapState.map.setZoom(mapState.map.getZoom() + .5); });
+  document.getElementById("mzOut").addEventListener("click", () => { if(mapState.map && mapState.map.getZoom() > 8) mapState.map.setZoom(mapState.map.getZoom() - .5); });
+  document.querySelectorAll("#sideTabs .st").forEach(el => el.addEventListener("click", () => mapSetDim(el.dataset.d)));
+  /* 点击流水卡片的类型标识 → 清除筛选，回到全部预警流水 */
+  document.getElementById("feedDim").addEventListener("click", () => { if(mapState.dim !== "all") mapSetDim("all"); });
+  if(!NOANIM) mapState.timer = setInterval(mapPush, 7000);
+}
+
+/* ==================== 启动 ==================== */
+injectCorners();
+resizeDashboard();
+addEventListener("resize", resizeDashboard);
+tickClock();
+setInterval(tickClock, 1000);
+bindNumbers();
+bindDetailClicks();
+mapStart();
+/* 演示参数：?mapf=sex|crime|sui|other 直接切到对应类型（默认 all=全部预警） */
+const mf = location.search.match(/mapf=(all|sex|crime|sui|other)/);
+if(mf && mf[1] !== "all") mapSetDim(mf[1]);
+if(/mapdemo/.test(location.search) && mapState.list[0]) mapDetail(mapState.list[0]);
+if(/maptoast/.test(location.search)) mapPush();
+if(/dmdemo/.test(location.search)){
+  const mp = location.search.match(/dmdemo=([\w.]+)/);
+  dmOpen(mp ? mp[1] : "preventionSexual.highRiskLove");
+  const q = location.search.match(/dmq=([^&]*)/);
+  if(q){
+    const parts = decodeURIComponent(q[1]).split("|");
+    document.getElementById("dmKw").value = parts[0] || "";
+    if(parts[1]) document.getElementById("dmSex").value = parts[1];
+    if(parts[2]) document.getElementById("dmSt").value = parts[2];
+    document.getElementById("dmQuery").click();
+  }
+}
+if(/helptip/.test(location.search)){ const mt = location.search.match(/helptip=([\w.]+)/); openTip(mt ? mt[1] : "totalWcn"); }
+requestAnimationFrame(() => { initTrendChart(); initSpark(); });
+</script>
+</body>
+</html>
