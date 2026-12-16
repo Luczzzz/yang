@@ -1,15 +1,9 @@
 <script setup lang="ts">
   import type { Entry } from '@/business/model'
   import {
-    alertTypes,
     categories,
     careStates,
-    deadline,
-    handleAlert,
-    hours,
     labels,
-    levels,
-    localTime,
     methods,
     outcomes,
     save,
@@ -17,23 +11,19 @@
     units
   } from '@/business/model'
   import { useBusiness } from '@/business/store'
-  const props = defineProps<{ row: Entry; mode: 'detail' | 'edit' | 'handle' }>()
+  const props = defineProps<{ row: Entry; mode: 'detail' | 'edit' }>()
   const emit = defineEmits(['close', 'created'])
   const store = useBusiness()
   const visible = ref(true)
   const mode = ref(props.mode)
   const form = ref<Entry>(JSON.parse(JSON.stringify(props.row)))
-  const note = ref('')
-  const unit = ref('unit' in props.row ? props.row.unit : '')
   const selected = computed(() =>
     store.people.filter((p) => p.active || ('personId' in props.row && props.row.personId === p.id))
   )
   const title = computed(() =>
-    mode.value === 'handle'
-      ? '预警处置'
-      : mode.value === 'detail'
-        ? `${labels[form.value.kind]}详情`
-        : `${form.value.id ? '编辑' : '新增'}${labels[form.value.kind]}`
+    mode.value === 'detail'
+      ? `${labels[form.value.kind]}详情`
+      : `${form.value.id ? '编辑' : '新增'}${labels[form.value.kind]}`
   )
   const fields = computed(() => {
     const r = props.row
@@ -53,7 +43,9 @@
           管控状态: r.care,
           责任单位: r.unit,
           档案状态: status(r),
-          关联预警: store.data.filter((v) => v.kind === 'alert' && v.personId === r.id).length,
+          ...(store.isPlatform
+            ? { 关联预警: store.alerts.filter((alert) => alert.personId === r.id).length }
+            : {}),
           走访次数: store.data.filter((v) => v.kind === 'visit' && v.personId === r.id).length
         }
       case 'visit':
@@ -75,34 +67,17 @@
           覆盖人次: r.count,
           组织单位: r.unit
         }
-      case 'alert':
-        return {
-          ...basic,
-          预警类型: r.type,
-          涉及对象: display,
-          风险等级: r.level,
-          触发时间: r.time,
-          触发地点: r.place,
-          责任单位: r.unit,
-          处置状态: r.stage,
-          处置截止: `${localTime(deadline(r))}（${hours(r.level)} 小时内）`
-        }
+      default:
+        return basic
     }
   })
-  function submit(advance = false) {
+  function submit() {
     const row = form.value
-    const ok = store.commit((db) => {
-      if (mode.value === 'handle') handleAlert(db, row.id, unit.value, note.value, advance)
-      else save(db, row)
-    })
+    const ok = store.commit((db) => save(db, row))
     if (!ok) return
     if (!row.id) emit('created')
     ElMessage.success('已保存')
     visible.value = false
-  }
-  function changeCategory() {
-    const r = form.value
-    if (r.kind === 'alert') r.type = alertTypes[r.category][0]
   }
 </script>
 <template>
@@ -118,7 +93,7 @@
       <ElForm v-if="mode === 'edit'" label-position="top" @submit.prevent="submit()">
         <p class="notice">仅限本地演示，请勿填写真实个人信息。</p>
         <ElFormItem label="业务维度" required
-          ><ElSelect v-model="form.category" @change="changeCategory"
+          ><ElSelect v-model="form.category"
             ><ElOption v-for="c in categories" :key="c" :value="c" /></ElSelect
         ></ElFormItem>
         <ElFormItem
@@ -161,40 +136,17 @@
               ><ElOption v-for="c in careStates" :key="c" :value="c" /></ElSelect
           ></ElFormItem>
         </template>
-        <template v-if="form.kind === 'alert'">
-          <ElFormItem label="预警类型" required
-            ><ElSelect v-model="form.type"
-              ><ElOption v-for="c in alertTypes[form.category]" :key="c" :value="c" /></ElSelect
-          ></ElFormItem>
-          <ElFormItem label="风险等级" required
-            ><ElRadioGroup v-model="form.level"
-              ><ElRadio v-for="l in levels" :key="l" :value="l">{{ l }}</ElRadio></ElRadioGroup
-            ></ElFormItem
-          >
-          <ElFormItem label="触发时间" required
-            ><ElDatePicker
-              v-model="form.time"
-              type="datetime"
-              format="YYYY-MM-DD HH:mm"
-              value-format="YYYY-MM-DD HH:mm"
-          /></ElFormItem>
-        </template>
         <ElFormItem
           v-if="'place' in form"
-          :label="form.kind === 'person' ? '户籍地' : form.kind === 'alert' ? '触发地点' : '地点'"
+          :label="form.kind === 'person' ? '户籍地' : '地点'"
           required
           ><ElInput v-model.trim="form.place" maxlength="60"
         /></ElFormItem>
         <ElFormItem v-if="form.kind === 'activity'" label="覆盖人次" required
           ><ElInputNumber v-model="form.count" :min="1" :precision="0"
         /></ElFormItem>
-        <ElFormItem
-          v-if="'unit' in form"
-          :label="form.kind === 'activity' ? '组织单位' : '责任单位'"
-          required
-          ><ElSelect
-            v-model="form.unit"
-            :disabled="form.kind === 'alert' && form.stage === '已办结'"
+        <ElFormItem v-if="'unit' in form" label="单位" required
+          ><ElSelect v-model="form.unit"
             ><ElOption v-for="u in units" :key="u" :value="u" /></ElSelect
         ></ElFormItem>
         <template v-if="form.kind === 'visit'">
@@ -219,62 +171,17 @@
           /></ElFormItem>
         </template>
       </ElForm>
-      <template v-else>
-        <dl v-if="mode === 'detail'"
-          ><template v-for="(v, k) in fields" :key="k"
-            ><dt>{{ k }}</dt
-            ><dd>{{ v }}</dd></template
-          ><dt>更新时间</dt><dd>{{ row.updatedAt }}</dd></dl
-        >
-        <ElForm v-else-if="row.kind === 'alert'" label-position="top" @submit.prevent>
-          <p class="notice"
-            >{{ row.id }} · {{ row.type }} · {{ row.stage }}<br />{{
-              store.byId.get(row.personId)?.name
-            }}
-            · {{ row.level }} · {{ row.place }}</p
-          >
-          <ElFormItem label="责任单位" required
-            ><ElSelect v-model="unit"><ElOption v-for="u in units" :key="u" :value="u" /></ElSelect
-          ></ElFormItem>
-          <ElFormItem label="处置说明" required
-            ><ElInput
-              v-model="note"
-              type="textarea"
-              :rows="4"
-              maxlength="500"
-              show-word-limit
-              placeholder="填写办理情况，仅限演示信息"
-          /></ElFormItem>
-        </ElForm>
-        <template v-if="row.kind === 'alert'"
-          ><h3>处置记录</h3
-          ><ElTimeline
-            ><ElTimelineItem
-              v-for="(log, i) in row.logs"
-              :key="i"
-              :timestamp="log.at"
-              placement="top"
-              :type="i === row.logs.length - 1 ? 'primary' : 'info'"
-              ><strong>{{ log.stage }} · {{ log.unit }}</strong
-              ><p>{{ log.note }}</p></ElTimelineItem
-            ></ElTimeline
-          ></template
-        >
-      </template>
+      <dl v-else
+        ><template v-for="(v, k) in fields" :key="k"
+          ><dt>{{ k }}</dt
+          ><dd>{{ v }}</dd></template
+        ><dt>更新时间</dt><dd>{{ row.updatedAt }}</dd></dl
+      >
     </div>
     <template #footer>
       <ElButton @click="visible = false">{{ mode === 'detail' ? '关闭' : '取消' }}</ElButton>
       <ElButton v-if="mode === 'detail'" @click="mode = 'edit'">编辑</ElButton>
       <ElButton v-if="mode === 'edit'" type="primary" @click="submit()">保存</ElButton>
-      <template v-if="row.kind === 'alert' && row.stage !== '已办结'">
-        <ElButton v-if="mode === 'detail'" type="primary" @click="mode = 'handle'">处置</ElButton>
-        <template v-if="mode === 'handle'"
-          ><ElButton @click="submit()">仅记进展</ElButton
-          ><ElButton type="primary" @click="submit(true)">{{
-            row.stage === '待处置' ? '开始处置' : '确认办结'
-          }}</ElButton></template
-        >
-      </template>
     </template>
   </ElDrawer>
 </template>
@@ -302,20 +209,7 @@
   dd {
     white-space: pre-line;
   }
-  h3 {
-    font-weight: 600;
-    font-size: 16px;
-    border-top: 1px solid var(--el-border-color-lighter);
-    padding-top: 18px;
-    margin: 24px 0 16px;
-  }
-  .record :deep(.el-timeline) {
-    padding-left: 4px;
-  }
   .record :deep(.el-date-editor) {
     width: 100%;
-  }
-  .record :deep(.el-timeline-item__content p) {
-    white-space: pre-line;
   }
 </style>

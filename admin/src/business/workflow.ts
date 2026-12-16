@@ -8,6 +8,12 @@ export type Operator = { id: string; name: string; role: Role }
 
 export type StaffMember = { id: string; name: string; role: Role; unit?: string }
 
+export const roleLabels: Record<Role, string> = {
+  platform_admin: '平台管理员',
+  unit_admin: '分管单位管理员',
+  responsible: '责任人'
+}
+
 export const demoStaff: StaffMember[] = [
   { id: 'admin-1', name: '平台管理员', role: 'platform_admin' },
   { id: 'admin-2', name: '周明', role: 'platform_admin' },
@@ -37,6 +43,17 @@ export const demoStaff: StaffMember[] = [
 
 export function initialStaff(): StaffMember[] {
   return demoStaff.map((item) => ({ ...item }))
+}
+
+export function staffDirectory(db: Database): StaffMember[] {
+  const members = db.workflow?.staff ?? initialStaff()
+  return members.map((item) => ({ ...item }))
+}
+
+export function actorFromStaff(member: StaffMember): Actor {
+  return member.unit
+    ? { id: member.id, name: member.name, role: member.role, unit: member.unit }
+    : { id: member.id, name: member.name, role: member.role }
 }
 
 export type AlertIdentityStatus = '待核实' | '待评估' | '身份无法确认'
@@ -88,6 +105,14 @@ export type AlertMergeRecord = {
 }
 
 export type SourceChangeType = '更正' | '撤回'
+export type SourceChangeDecision = '维持现有预警与任务' | '重新评估预警' | '调整关联任务'
+
+export type SourceChangeDecisionRecord = {
+  at: string
+  operator: Operator
+  decision: SourceChangeDecision
+  note?: string
+}
 
 export type SourceChangeRecord = {
   id: string
@@ -96,6 +121,7 @@ export type SourceChangeRecord = {
   type: SourceChangeType
   description: string
   reason?: string
+  decision?: SourceChangeDecisionRecord
 }
 
 export type WorkflowAlert = {
@@ -328,6 +354,134 @@ export type ReassessAlertInput =
   | { outcome: '无需形成任务'; explanation: string; taskDecisions?: TaskCancellationDecision[] }
   | { outcome: '形成任务'; explanation?: string; tasks: TaskInput[] }
 
+export type DecideSourceChangeInput = {
+  decision: SourceChangeDecision
+  note?: string
+}
+
+export type TaskSummary = {
+  id: string
+  title: string
+  requirements: string
+  unit: string
+  dueDate: string
+  state: TaskState
+  assigneeId: string | null
+  assigneeName: string | null
+  relatedTaskId?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type TaskProgress = {
+  total: number
+  pendingAssignment: number
+  inProgress: number
+  pendingReview: number
+  completed: number
+  canceled: number
+  overdue: number
+}
+
+export type AlertTaskBrief = {
+  id: string
+  taskId: string
+  alertId: string
+  reason?: string
+}
+
+export type AlertView = Omit<
+  WorkflowAlert,
+  'verificationHistory' | 'evaluations' | 'corrections' | 'sourceChanges' | 'mergeHistory'
+> & {
+  personName: string | null
+  personActive: boolean
+  verificationHistory: VerificationRecord[]
+  evaluations: EvaluationRecord[]
+  corrections: RiskCorrection[]
+  sourceChanges: SourceChangeRecord[]
+  mergeHistory: AlertMergeRecord[]
+  latestEvaluation: EvaluationRecord | null
+  tasks: TaskSummary[]
+  taskProgress: TaskProgress
+  mergedAlerts: {
+    id: string
+    source: AlertSource
+    category: Category
+    level: RiskLevel
+    identityStatus: AlertIdentityStatus
+    mergedIntoAlertId: string | null
+    needsReevaluation: boolean
+  }[]
+  mergedIntoMain: {
+    id: string
+    source: AlertSource
+    category: Category
+    level: RiskLevel
+  } | null
+}
+
+export type TaskHistoryView = TaskHistoryRecord & {
+  fromAssigneeName?: string
+  toAssigneeName?: string
+}
+
+export type TaskPermissions = {
+  canAssign: boolean
+  canAssignOnBehalf: boolean
+  canReassign: boolean
+  canChangeUnit: boolean
+  canSubmitResponse: boolean
+  canReview: boolean
+  canRequestExtension: boolean
+  canRequestCancellation: boolean
+  canCancel: boolean
+  canDecideExtension: boolean
+  canDecideCancellation: boolean
+  canAddFollowUp: boolean
+  canCreateRelatedTask: boolean
+  canViewAlert: boolean
+}
+
+export type TaskView = {
+  id: string
+  title: string
+  requirements: string
+  unit: string
+  dueDate: string
+  state: TaskState
+  assigneeId: string | null
+  assigneeName: string | null
+  responses: TaskResponse[]
+  requests: TaskChangeRequest[]
+  followUps: TaskFollowUp[]
+  relatedTaskId?: string
+  relatedTask: TaskSummary | null
+  history: TaskHistoryView[]
+  createdAt: string
+  updatedAt: string
+  alertId?: string
+  alert: {
+    id: string
+    source: AlertSource
+    category: Category
+    level: RiskLevel
+    time: string
+    place: string
+    personId: string | null
+    personName: string | null
+    identityStatus: AlertIdentityStatus
+    latestEvaluation: EvaluationRecord | null
+    needsReevaluation: boolean
+    mergedIntoAlertId: string | null
+  } | null
+  permissions: TaskPermissions
+}
+
+export type NotificationView = WorkflowNotification & {
+  taskTitle?: string
+}
+
 export function emptyWorkflow(): WorkflowState {
   return { alerts: [], tasks: [], staff: initialStaff(), notifications: [] }
 }
@@ -404,6 +558,7 @@ const requestStatuses = ['待处理', '已批准', '已拒绝'] as const
 const requestDecisions = ['批准', '拒绝'] as const
 const mergeActions = ['合并预警', '撤销合并'] as const
 const sourceChangeTypes = ['更正', '撤回'] as const
+const sourceChangeDecisions = ['维持现有预警与任务', '重新评估预警', '调整关联任务'] as const
 
 function staffMembers(state: WorkflowState): StaffMember[] {
   return state.staff ?? []
@@ -525,12 +680,23 @@ function makeTask(
   }
 }
 
-export function workflow(db: Database, actor: Actor) {
+export function workflow(db: Database, rawActor: Actor) {
   const state = ensureWorkflow(db)
+  const actor = resolveActor(state, rawActor)
   return {
     getAlert(alertId: string): WorkflowAlert {
       requirePlatformAdmin(actor, '查看预警来源')
       return findAlert(state, alertId)
+    },
+
+    listAlertViews(): AlertView[] {
+      requirePlatformAdmin(actor, '查看预警来源')
+      return state.alerts.map((alert) => buildAlertView(db, state, alert))
+    },
+
+    getAlertView(alertId: string): AlertView {
+      requirePlatformAdmin(actor, '查看预警来源')
+      return buildAlertView(db, state, findAlert(state, alertId))
     },
 
     getTask(taskId: string): WorkflowTask {
@@ -539,19 +705,70 @@ export function workflow(db: Database, actor: Actor) {
       return task
     },
 
-    runDueReminders(
-      now = localTime(),
-      config: ReminderConfig = {}
-    ): WorkflowNotification[] {
+    listTaskViews(): TaskView[] {
+      return state.tasks
+        .filter((task) => taskAccessible(actor, task))
+        .map((task) => buildTaskView(db, state, actor, task))
+    },
+
+    getTaskView(taskId: string): TaskView {
+      const task = findTask(state, taskId)
+      requireTaskAccess(actor, task)
+      return buildTaskView(db, state, actor, task)
+    },
+
+    listNotifications(): NotificationView[] {
+      const taskMap = new Map(state.tasks.map((task) => [task.id, task]))
+      return (state.notifications ?? [])
+        .filter((item) => item.recipientIds.includes(actor.id))
+        .map((item) => {
+          const task = item.taskId ? taskMap.get(item.taskId) : undefined
+          const safeTask = task && taskAccessible(actor, task) ? task : undefined
+          const view: NotificationView = {
+            ...clone(item),
+            ...(safeTask ? { taskTitle: safeTask.title } : {})
+          }
+          if (actor.role !== 'platform_admin') {
+            delete view.alertId
+            if (!safeTask) delete view.taskId
+          }
+          return view
+        })
+    },
+
+    listAssignableStaff(unit: string): StaffMember[] {
+      if (actor.role !== 'unit_admin' && actor.role !== 'platform_admin')
+        throw Error('仅管理员可以查看可指派人员')
+      if (actor.role === 'unit_admin' && actor.unit !== unit)
+        throw Error('仅本单位管理员可以查看本单位责任人')
+      if (actor.role === 'platform_admin' && unitAdmins(state, unit).length > 0)
+        throw Error('该单位已有管理员，不能代为指派责任人')
+      return staffMembers(state)
+        .filter((item) => item.role === 'responsible' && item.unit === unit)
+        .map((item) => ({ ...item }))
+    },
+
+    getCapabilities() {
+      return {
+        role: actor.role,
+        canViewAlerts: actor.role === 'platform_admin',
+        canRegisterAlert: actor.role === 'platform_admin',
+        canVerifyAlert: actor.role === 'platform_admin',
+        canEvaluateAlert: actor.role === 'platform_admin',
+        canMergeAlerts: actor.role === 'platform_admin',
+        canRecordSourceChange: actor.role === 'platform_admin',
+        canRunDueReminders: actor.role === 'platform_admin'
+      }
+    },
+
+    runDueReminders(now = localTime(), config: ReminderConfig = {}): WorkflowNotification[] {
       requirePlatformAdmin(actor, '生成任务到期提醒')
       if (!validTime(now)) throw Error('提醒时间格式错误')
       const leadHours = config.leadHours ?? 24
       const repeatHours = config.repeatHours ?? 24
       const channel = (config.channel ?? '站内').trim()
-      if (!Number.isFinite(leadHours) || leadHours <= 0)
-        throw Error('提醒提前时点配置无效')
-      if (!Number.isFinite(repeatHours) || repeatHours <= 0)
-        throw Error('提醒重复间隔配置无效')
+      if (!Number.isFinite(leadHours) || leadHours <= 0) throw Error('提醒提前时点配置无效')
+      if (!Number.isFinite(repeatHours) || repeatHours <= 0) throw Error('提醒重复间隔配置无效')
       if (!channel) throw Error('提醒渠道配置无效')
       const nowMs = timeMs(now)
       const created: WorkflowNotification[] = []
@@ -564,8 +781,7 @@ export function workflow(db: Database, actor: Actor) {
         const type: NotificationType = overdue ? '任务逾期提醒' : '任务临期提醒'
         const last = (state.notifications ?? [])
           .filter(
-            (item) =>
-              item.taskId === task.id && item.type === type && item.dueDate === task.dueDate
+            (item) => item.taskId === task.id && item.type === type && item.dueDate === task.dueDate
           )
           .at(-1)
         if (last) {
@@ -574,7 +790,8 @@ export function workflow(db: Database, actor: Actor) {
           if (elapsed < 0) continue
         }
         const recipients = new Set(taskRecipients(state, task))
-        if (overdue) for (const platformAdmin of platformAdmins(state)) recipients.add(platformAdmin.id)
+        if (overdue)
+          for (const platformAdmin of platformAdmins(state)) recipients.add(platformAdmin.id)
         const notification = pushNotification(db, state, {
           at: now,
           type,
@@ -592,11 +809,7 @@ export function workflow(db: Database, actor: Actor) {
       return created
     },
 
-    assignTask(
-      taskId: string,
-      input: AssignTaskInput,
-      now = localTime()
-    ): WorkflowTask {
+    assignTask(taskId: string, input: AssignTaskInput, now = localTime()): WorkflowTask {
       const task = findTask(state, taskId)
       const reason = (input?.reason ?? '').trim()
       let onBehalf = false
@@ -639,11 +852,7 @@ export function workflow(db: Database, actor: Actor) {
       return task
     },
 
-    reassignTask(
-      taskId: string,
-      input: ReassignTaskInput,
-      now = localTime()
-    ): WorkflowTask {
+    reassignTask(taskId: string, input: ReassignTaskInput, now = localTime()): WorkflowTask {
       const task = findTask(state, taskId)
       const reason = (input?.reason ?? '').trim()
       let onBehalf = false
@@ -659,7 +868,9 @@ export function workflow(db: Database, actor: Actor) {
       }
       if (!reason) throw Error('请填写改派原因')
       if (task.state !== '办理中') throw Error('仅办理中的任务可以改派责任人')
-      const assignee = staffMembers(state).find((item) => item.id === (input?.assigneeId ?? '').trim())
+      const assignee = staffMembers(state).find(
+        (item) => item.id === (input?.assigneeId ?? '').trim()
+      )
       if (!assignee || assignee.role !== 'responsible' || assignee.unit !== task.unit)
         throw Error('请选择任务所属单位的责任人')
       if (assignee.id === task.assigneeId) throw Error('改派责任人不能与原责任人相同')
@@ -688,11 +899,7 @@ export function workflow(db: Database, actor: Actor) {
       return task
     },
 
-    changeTaskUnit(
-      taskId: string,
-      input: ChangeTaskUnitInput,
-      now = localTime()
-    ): WorkflowTask {
+    changeTaskUnit(taskId: string, input: ChangeTaskUnitInput, now = localTime()): WorkflowTask {
       requirePlatformAdmin(actor, '调整任务归属单位')
       const task = findTask(state, taskId)
       const unit = (input?.unit ?? '').trim()
@@ -800,9 +1007,7 @@ export function workflow(db: Database, actor: Actor) {
     ): WorkflowTask {
       requirePlatformAdmin(actor, '处理延期申请')
       const task = findTask(state, taskId)
-      const request = task.requests.find(
-        (item) => item.id === requestId && item.type === '延期'
-      )
+      const request = task.requests.find((item) => item.id === requestId && item.type === '延期')
       if (!request) throw Error('延期申请不存在')
       if (request.status !== '待处理') throw Error('该延期申请已处理')
       if (task.state === '已办结' || task.state === '已撤销')
@@ -920,11 +1125,7 @@ export function workflow(db: Database, actor: Actor) {
       return task
     },
 
-    cancelTask(
-      taskId: string,
-      input: CancelTaskInput,
-      now = localTime()
-    ): WorkflowTask {
+    cancelTask(taskId: string, input: CancelTaskInput, now = localTime()): WorkflowTask {
       requirePlatformAdmin(actor, '撤销任务')
       const task = findTask(state, taskId)
       if (task.state === '已办结' || task.state === '已撤销')
@@ -960,9 +1161,7 @@ export function workflow(db: Database, actor: Actor) {
     ): WorkflowTask {
       requirePlatformAdmin(actor, '处理撤销申请')
       const task = findTask(state, taskId)
-      const request = task.requests.find(
-        (item) => item.id === requestId && item.type === '撤销'
-      )
+      const request = task.requests.find((item) => item.id === requestId && item.type === '撤销')
       if (!request) throw Error('撤销申请不存在')
       if (request.status !== '待处理') throw Error('该撤销申请已处理')
       if (task.state === '已办结' || task.state === '已撤销')
@@ -1021,11 +1220,7 @@ export function workflow(db: Database, actor: Actor) {
       return task
     },
 
-    addFollowUp(
-      taskId: string,
-      input: FollowUpInput,
-      now = localTime()
-    ): WorkflowTask {
+    addFollowUp(taskId: string, input: FollowUpInput, now = localTime()): WorkflowTask {
       const task = findTask(state, taskId)
       if (task.state !== '已办结') throw Error('仅已办结任务可以追加跟进')
       requireTaskAccess(actor, task)
@@ -1109,11 +1304,7 @@ export function workflow(db: Database, actor: Actor) {
       return task
     },
 
-    submitResponse(
-      taskId: string,
-      input: SubmitResponseInput,
-      now = localTime()
-    ): WorkflowTask {
+    submitResponse(taskId: string, input: SubmitResponseInput, now = localTime()): WorkflowTask {
       const task = findTask(state, taskId)
       if (actor.role !== 'responsible') throw Error('仅责任人可以提交任务反馈')
       if (task.assigneeId !== actor.id) throw Error('仅任务责任人可以提交反馈')
@@ -1684,6 +1875,30 @@ export function workflow(db: Database, actor: Actor) {
         }：${description}`
       })
       return alert
+    },
+
+    decideSourceChange(
+      alertId: string,
+      changeId: string,
+      input: DecideSourceChangeInput,
+      now = localTime()
+    ): WorkflowAlert {
+      requirePlatformAdmin(actor, '处理来源数据变更')
+      const alert = findAlert(state, alertId)
+      const change = (alert.sourceChanges ?? []).find((item) => item.id === changeId)
+      if (!change) throw Error('来源数据变更记录不存在')
+      if (change.decision) throw Error('该来源数据变更已处理')
+      if (!sourceChangeDecisions.includes(input?.decision as SourceChangeDecision))
+        throw Error('请选择来源数据变更处理决定')
+      const note = (input?.note ?? '').trim()
+      change.decision = {
+        at: now,
+        operator: operatorOf(actor),
+        decision: input.decision,
+        ...(note ? { note } : {})
+      }
+      alert.updatedAt = now
+      return alert
     }
   }
 }
@@ -1700,23 +1915,257 @@ function findTask(state: WorkflowState, id: string) {
   return task
 }
 
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+function resolveActor(state: WorkflowState, actor: Actor): Actor {
+  if (!actor || !nonEmpty(actor.id)) throw Error('操作人身份无效')
+  const member = staffMembers(state).find((item) => item.id === actor.id)
+  if (!member) throw Error('操作人身份不存在于人员目录')
+  if (
+    member.role !== actor.role ||
+    (member.unit ?? undefined) !== (actor.unit ?? undefined) ||
+    member.name !== actor.name
+  )
+    throw Error('操作人身份与人员目录不一致')
+  return actorFromStaff(member)
+}
+
+function taskAccessible(actor: Actor, task: WorkflowTask) {
+  if (actor.role === 'platform_admin') return true
+  if (task.state === '已办结' && isHistoricalHandler(actor, task)) return true
+  if (actor.role === 'unit_admin' && actor.unit === task.unit) return true
+  if (actor.role === 'responsible' && task.assigneeId === actor.id) return true
+  return false
+}
+
 function requireTaskAccess(actor: Actor, task: WorkflowTask) {
-  if (actor.role === 'platform_admin') return
-  if (task.state === '已办结' && isHistoricalHandler(actor, task)) return
-  if (actor.role === 'unit_admin' && actor.unit === task.unit) return
-  if (actor.role === 'responsible' && task.assigneeId === actor.id) return
-  throw Error('无权查看该任务')
+  if (!taskAccessible(actor, task)) throw Error('无权查看该任务')
+}
+
+function isOverdue(task: WorkflowTask, nowMs = Date.now()) {
+  if (task.state === '已办结' || task.state === '已撤销') return false
+  return timeMs(task.dueDate) < nowMs
+}
+
+function staffName(state: WorkflowState, id: string | null | undefined) {
+  if (!id) return null
+  return staffMembers(state).find((item) => item.id === id)?.name ?? id
+}
+
+function taskSummary(state: WorkflowState, task: WorkflowTask): TaskSummary {
+  return {
+    id: task.id,
+    title: task.title,
+    requirements: task.requirements,
+    unit: task.unit,
+    dueDate: task.dueDate,
+    state: task.state,
+    assigneeId: task.assigneeId,
+    assigneeName: staffName(state, task.assigneeId),
+    ...(task.relatedTaskId ? { relatedTaskId: task.relatedTaskId } : {}),
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt
+  }
+}
+
+function taskProgress(tasks: WorkflowTask[], nowMs = Date.now()): TaskProgress {
+  return {
+    total: tasks.length,
+    pendingAssignment: tasks.filter((task) => task.state === '待分派').length,
+    inProgress: tasks.filter((task) => task.state === '办理中').length,
+    pendingReview: tasks.filter((task) => task.state === '待审核').length,
+    completed: tasks.filter((task) => task.state === '已办结').length,
+    canceled: tasks.filter((task) => task.state === '已撤销').length,
+    overdue: tasks.filter((task) => isOverdue(task, nowMs)).length
+  }
+}
+
+function personRow(db: Database, id: string | null) {
+  if (!id) return undefined
+  const row = db.rows.find((item) => item.id === id && item.kind === 'person')
+  return row?.kind === 'person' ? row : undefined
+}
+
+function buildAlertView(db: Database, state: WorkflowState, alert: WorkflowAlert): AlertView {
+  const person = personRow(db, alert.personId)
+  return {
+    ...clone(alert),
+    personName: person?.name ?? null,
+    personActive: person?.active ?? false,
+    verificationHistory: clone(alert.verificationHistory),
+    evaluations: clone(alert.evaluations),
+    corrections: clone(alert.corrections),
+    sourceChanges: clone(alert.sourceChanges ?? []),
+    mergeHistory: clone(alert.mergeHistory ?? []),
+    latestEvaluation: alert.evaluations.length
+      ? clone(alert.evaluations[alert.evaluations.length - 1])
+      : null,
+    tasks: state.tasks
+      .filter((task) => task.alertId === alert.id)
+      .map((task) => taskSummary(state, task)),
+    taskProgress: taskProgress(state.tasks.filter((task) => task.alertId === alert.id)),
+    mergedAlerts: (alert.mergedAlertIds ?? []).flatMap((id) => {
+      const child = state.alerts.find((item) => item.id === id)
+      if (!child) return []
+      return [
+        {
+          id: child.id,
+          source: { ...child.source },
+          category: child.category,
+          level: child.level,
+          identityStatus: child.identityStatus,
+          mergedIntoAlertId: child.mergedIntoAlertId ?? null,
+          needsReevaluation: Boolean(child.needsReevaluation)
+        }
+      ]
+    }),
+    mergedIntoMain: alert.mergedIntoAlertId
+      ? (() => {
+          const main = state.alerts.find((item) => item.id === alert.mergedIntoAlertId)
+          return main
+            ? {
+                id: main.id,
+                source: { ...main.source },
+                category: main.category,
+                level: main.level
+              }
+            : null
+        })()
+      : null
+  }
+}
+
+function taskPermissions(state: WorkflowState, actor: Actor, task: WorkflowTask): TaskPermissions {
+  const noUnitAdmin = unitAdmins(state, task.unit).length === 0
+  const completedOrCanceled = task.state === '已办结' || task.state === '已撤销'
+  const pendingExtension = task.requests.some(
+    (item) => item.type === '延期' && item.status === '待处理'
+  )
+  const pendingCancellation = task.requests.some(
+    (item) => item.type === '撤销' && item.status === '待处理'
+  )
+  const isPlatform = actor.role === 'platform_admin'
+  const isOwnUnitAdmin = actor.role === 'unit_admin' && actor.unit === task.unit
+  const isAssignee = actor.role === 'responsible' && task.assigneeId === actor.id
+  return {
+    canAssign: task.state === '待分派' && (isOwnUnitAdmin || (isPlatform && noUnitAdmin)),
+    canAssignOnBehalf: isPlatform && noUnitAdmin && task.state === '待分派',
+    canReassign: task.state === '办理中' && (isOwnUnitAdmin || (isPlatform && noUnitAdmin)),
+    canChangeUnit:
+      isPlatform && task.state !== '已办结' && task.state !== '已撤销' && task.state !== '待审核',
+    canSubmitResponse: isAssignee && task.state === '办理中',
+    canReview: task.state === '待审核' && (isOwnUnitAdmin || (isPlatform && noUnitAdmin)),
+    canRequestExtension:
+      !completedOrCanceled && !pendingExtension && (isAssignee || isOwnUnitAdmin),
+    canRequestCancellation: !completedOrCanceled && !pendingCancellation && isOwnUnitAdmin,
+    canCancel: isPlatform && !completedOrCanceled,
+    canDecideExtension:
+      isPlatform &&
+      !completedOrCanceled &&
+      task.requests.some((item) => item.type === '延期' && item.status === '待处理'),
+    canDecideCancellation:
+      isPlatform &&
+      !completedOrCanceled &&
+      task.requests.some((item) => item.type === '撤销' && item.status === '待处理'),
+    canAddFollowUp: task.state === '已办结',
+    canCreateRelatedTask: isPlatform && completedOrCanceled,
+    canViewAlert: isPlatform
+  }
+}
+
+function buildTaskView(
+  db: Database,
+  state: WorkflowState,
+  actor: Actor,
+  task: WorkflowTask
+): TaskView {
+  const alert = state.alerts.find((item) => item.id === task.alertId)
+  const related = task.relatedTaskId
+    ? state.tasks.find((item) => item.id === task.relatedTaskId)
+    : undefined
+  const view: TaskView = {
+    id: task.id,
+    title: task.title,
+    requirements: task.requirements,
+    unit: task.unit,
+    dueDate: task.dueDate,
+    state: task.state,
+    assigneeId: task.assigneeId,
+    assigneeName: staffName(state, task.assigneeId),
+    responses: clone(task.responses),
+    requests: clone(task.requests),
+    followUps: clone(task.followUps),
+    ...(related && taskAccessible(actor, related) ? { relatedTaskId: related.id } : {}),
+    relatedTask: related && taskAccessible(actor, related) ? taskSummary(state, related) : null,
+    history: task.history.map((record) => {
+      const view: TaskHistoryView = {
+        ...clone(record),
+        ...(record.fromAssigneeId
+          ? { fromAssigneeName: staffName(state, record.fromAssigneeId) ?? undefined }
+          : {}),
+        ...(record.toAssigneeId
+          ? { toAssigneeName: staffName(state, record.toAssigneeId) ?? undefined }
+          : {})
+      }
+      if (actor.role !== 'platform_admin') {
+        delete view.alertId
+        delete view.fromAlertId
+        delete view.toAlertId
+        if (view.relatedTaskId) {
+          const relatedRecord = state.tasks.find((item) => item.id === view.relatedTaskId)
+          if (!relatedRecord || !taskAccessible(actor, relatedRecord)) {
+            delete view.relatedTaskId
+          }
+        }
+      }
+      return view
+    }),
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt,
+    ...(actor.role === 'platform_admin'
+      ? {
+          alertId: task.alertId,
+          alert: alert
+            ? {
+                id: alert.id,
+                source: { ...alert.source },
+                category: alert.category,
+                level: alert.level,
+                time: alert.time,
+                place: alert.place,
+                personId: alert.personId,
+                personName: personRow(db, alert.personId)?.name ?? null,
+                identityStatus: alert.identityStatus,
+                latestEvaluation: alert.evaluations.length
+                  ? clone(alert.evaluations[alert.evaluations.length - 1])
+                  : null,
+                needsReevaluation: Boolean(alert.needsReevaluation),
+                mergedIntoAlertId: alert.mergedIntoAlertId ?? null
+              }
+            : null
+        }
+      : { alert: null }),
+    permissions: taskPermissions(state, actor, task)
+  }
+  return view
 }
 
 function isHistoricalHandler(actor: Actor, task: WorkflowTask) {
   if (actor.role === 'unit_admin')
     return task.history.some(
-      (record) => record.fromUnit === actor.unit || record.toUnit === actor.unit
+      (record) =>
+        record.operator.id === actor.id ||
+        record.fromUnit === actor.unit ||
+        record.toUnit === actor.unit
     )
   if (actor.role === 'responsible')
     return task.history.some(
       (record) =>
-        record.fromAssigneeId === actor.id || record.toAssigneeId === actor.id
+        record.operator.id === actor.id ||
+        record.fromAssigneeId === actor.id ||
+        record.toAssigneeId === actor.id
     )
   return false
 }
@@ -1776,7 +2225,7 @@ export function validateWorkflow(db: Database) {
       if (task.state !== '待分派' && task.state !== '已撤销' && !task.assigneeId)
         throw Error('进行中的任务缺少办理人')
     }
-    let responseIds = new Set<string>()
+    const responseIds = new Set<string>()
     if ('responses' in task) {
       if (!Array.isArray(task.responses)) throw Error('任务反馈格式错误')
       for (const response of task.responses) {
@@ -1844,12 +2293,10 @@ export function validateWorkflow(db: Database) {
           throw Error('任务变更申请编号格式错误')
         requestIds.add(request.id)
         if (!requestTypes.includes(request.type)) throw Error('任务变更申请类型格式错误')
-        if (!nonEmpty(request.at) || !validTime(request.at))
-          throw Error('任务变更申请时间格式错误')
+        if (!nonEmpty(request.at) || !validTime(request.at)) throw Error('任务变更申请时间格式错误')
         if (!validOperator(request.operator)) throw Error('任务变更申请操作人格式错误')
         if (!nonEmpty(request.reason)) throw Error('任务变更申请缺少原因')
-        if (!requestStatuses.includes(request.status))
-          throw Error('任务变更申请状态格式错误')
+        if (!requestStatuses.includes(request.status)) throw Error('任务变更申请状态格式错误')
         if (request.type === '延期') {
           if (!nonEmpty(request.proposedDueDate) || !validTime(request.proposedDueDate))
             throw Error('延期申请缺少有效截止时间')
@@ -1895,8 +2342,7 @@ export function validateWorkflow(db: Database) {
             throw Error('归属调整记录缺少单位')
           if (!nonEmpty(record.reason)) throw Error('归属调整记录缺少原因')
         }
-        if (record.onBehalf === true && !nonEmpty(record.reason))
-          throw Error('代为指派缺少原因')
+        if (record.onBehalf === true && !nonEmpty(record.reason)) throw Error('代为指派缺少原因')
         if (record.action === '撤销任务' && !nonEmpty(record.reason))
           throw Error('撤销任务缺少原因')
         if (record.action === '调整预警归属') {
@@ -1941,10 +2387,7 @@ export function validateWorkflow(db: Database) {
         }
         if (['申请撤销', '撤销任务', '拒绝撤销'].includes(record.action)) {
           if (!nonEmpty(record.reason)) throw Error('撤销办理记录缺少原因')
-          if (
-            ['申请撤销', '拒绝撤销'].includes(record.action) &&
-            !nonEmpty(record.requestId)
-          )
+          if (['申请撤销', '拒绝撤销'].includes(record.action) && !nonEmpty(record.requestId))
             throw Error('撤销办理记录缺少申请编号')
         }
         if (record.action === '追加跟进' && !nonEmpty(record.note))
@@ -2129,6 +2572,17 @@ export function validateWorkflow(db: Database) {
         if (!nonEmpty(record.description)) throw Error('来源数据变更缺少说明')
         if (record.reason !== undefined && typeof record.reason !== 'string')
           throw Error('来源数据变更原因格式错误')
+        if (record.decision !== undefined) {
+          const decision = record.decision
+          if (!isRecord(decision)) throw Error('来源数据变更处理决定格式错误')
+          if (!nonEmpty(decision.at) || !validTime(decision.at))
+            throw Error('来源数据变更处理时间格式错误')
+          if (!validOperator(decision.operator)) throw Error('来源数据变更处理人格式错误')
+          if (!sourceChangeDecisions.includes(decision.decision))
+            throw Error('来源数据变更处理决定格式错误')
+          if (decision.note !== undefined && !nonEmpty(decision.note))
+            throw Error('来源数据变更处理说明格式错误')
+        }
       }
     }
     if (!nonEmpty(alert.createdAt) || !nonEmpty(alert.updatedAt)) throw Error('预警时间格式错误')
@@ -2207,8 +2661,7 @@ export function validateWorkflow(db: Database) {
         if (!nonEmpty(record.dueDate) || !validTime(record.dueDate))
           throw Error('通知关联的截止时间格式错误')
       }
-      if (record.channel !== undefined && !nonEmpty(record.channel))
-        throw Error('通知渠道格式错误')
+      if (record.channel !== undefined && !nonEmpty(record.channel)) throw Error('通知渠道格式错误')
     }
   }
 }

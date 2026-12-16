@@ -381,7 +381,6 @@ test('责任人或单位管理员申请延期，平台管理员批准后更新�
 test('平台管理员拒绝延期保持原截止时间并通知申请人，单位管理员也可申请延期', () => {
   const { db, task, responsible } = prepareAssigned()
   const unitAdmin = actorOf(staffOf('unit_admin', '县公安局'))
-  const responsibleActor = actorOf(responsible)
   const requested = workflow(db, unitAdmin).requestExtension(
     task.id,
     { proposedDueDate: '2026-12-21 18:00', reason: '走访对象外出' },
@@ -452,12 +451,7 @@ test('平台管理员可填写原因撤销任务并保留已有反馈，单位�
     /本单位|分管单位/
   )
   assert.throws(
-    () =>
-      workflow(db, unitAdmin).requestCancellation(
-        task.id,
-        { reason: ' ' },
-        '2026-12-16 13:00'
-      ),
+    () => workflow(db, unitAdmin).requestCancellation(task.id, { reason: ' ' }, '2026-12-16 13:00'),
     /原因/
   )
   const requested = workflow(db, unitAdmin).requestCancellation(
@@ -605,10 +599,7 @@ test('平台管理员可直接撤销任务，也可拒绝撤销申请使任务�
 test('任务到期前提醒责任人和单位管理员，逾期提醒并升级通知平台管理员', () => {
   const { db, task, responsible } = prepareAssigned()
   const unitAdmin = actorOf(staffOf('unit_admin', '县公安局'))
-  assert.throws(
-    () => workflow(db, unitAdmin).runDueReminders('2026-12-17 19:00'),
-    /平台管理员/
-  )
+  assert.throws(() => workflow(db, unitAdmin).runDueReminders('2026-12-17 19:00'), /平台管理员/)
   const beforeCount = db.workflow!.notifications!.length
   assert.deepEqual(workflow(db, admin).runDueReminders('2026-12-16 12:00'), [])
   assert.equal(db.workflow!.notifications!.length, beforeCount)
@@ -727,13 +718,9 @@ test('经手已办结任务的人可查看并追加跟进，任务保持已办�
   const otherResponsible = demoStaff.filter(
     (item) => item.role === 'responsible' && item.unit === '县公安局'
   )[1]
+  assert.throws(() => workflow(db, actorOf(otherResponsible)).getTask(task.id), /无权/)
   assert.throws(
-    () => workflow(db, actorOf(otherResponsible)).getTask(task.id),
-    /无权/
-  )
-  assert.throws(
-    () =>
-      workflow(db, admin).addFollowUp(task.id, { note: ' ' }, '2026-12-17 09:00'),
+    () => workflow(db, admin).addFollowUp(task.id, { note: ' ' }, '2026-12-17 09:00'),
     /内容|跟进/
   )
   assert.throws(
@@ -788,28 +775,25 @@ test('经手已办结任务的人可查看并追加跟进，任务保持已办�
     /已办结/
   )
   assert.throws(
-    () => workflow(active.db, admin).createRelatedTask(
-      active.task.id,
-      {
-        title: '后续任务',
-        requirements: '继续办理',
-        unit: '县公安局',
-        dueDate: '2026-12-25 18:00',
-        reason: '提前创建'
-      },
-      '2026-12-17 09:50'
-    ),
+    () =>
+      workflow(active.db, admin).createRelatedTask(
+        active.task.id,
+        {
+          title: '后续任务',
+          requirements: '继续办理',
+          unit: '县公安局',
+          dueDate: '2026-12-25 18:00',
+          reason: '提前创建'
+        },
+        '2026-12-17 09:50'
+      ),
     /已办结|已撤销/
   )
 })
 
 test('平台管理员可在已办结任务上创建关联新任务，原任务保持办结并留存跟进', () => {
   const { db, task, unitAdmin, completed, responsible } = prepareCompleted()
-  workflow(db, admin).addFollowUp(
-    task.id,
-    { note: '已办结后继续观察' },
-    '2026-12-17 09:00'
-  )
+  workflow(db, admin).addFollowUp(task.id, { note: '已办结后继续观察' }, '2026-12-17 09:00')
   assert.equal(completed.state, '已办结')
   assert.throws(
     () =>
@@ -959,11 +943,7 @@ test('改派或跨单位调整后曾经办已办结任务的原责任人和原�
     { explanation: '教育部门已完成', result: '已完成' },
     '2026-12-16 12:00'
   )
-  workflow(moved.db, newAdmin).reviewTask(
-    moved.task.id,
-    { decision: '通过' },
-    '2026-12-16 13:00'
-  )
+  workflow(moved.db, newAdmin).reviewTask(moved.task.id, { decision: '通过' }, '2026-12-16 13:00')
   assert.equal(workflow(moved.db, oldAdmin).getTask(moved.task.id).state, '已办结')
   const oldAdminFollowed = workflow(moved.db, oldAdmin).addFollowUp(
     moved.task.id,
@@ -976,7 +956,9 @@ test('改派或跨单位调整后曾经办已办结任务的原责任人和原�
 test('任务变更、延期、撤销、跟进、关联任务和提醒持久化，并拒绝非法变更数据', () => {
   const storage = memory()
   const first = repository(storage)
-  first.load()
+  const initial = first.load()
+  const seededTaskCount = initial.workflow!.tasks.length
+  const seededNotificationCount = initial.workflow!.notifications!.length
   let completedId = ''
   let canceledId = ''
   let relatedId = ''
@@ -1127,9 +1109,18 @@ test('任务变更、延期、撤销、跟进、关联任务和提醒持久化�
       '创建关联任务'
     ]
   )
-  assert.equal(completed.history.find((item) => item.action === '改派责任人')?.fromAssigneeId, firstResponsible.id)
-  assert.equal(completed.history.find((item) => item.action === '改派责任人')?.toAssigneeId, secondResponsible.id)
-  assert.equal(completed.history.find((item) => item.action === '改派责任人')?.reason, '原责任人临时抽调')
+  assert.equal(
+    completed.history.find((item) => item.action === '改派责任人')?.fromAssigneeId,
+    firstResponsible.id
+  )
+  assert.equal(
+    completed.history.find((item) => item.action === '改派责任人')?.toAssigneeId,
+    secondResponsible.id
+  )
+  assert.equal(
+    completed.history.find((item) => item.action === '改派责任人')?.reason,
+    '原责任人临时抽调'
+  )
   assert.equal(completed.history.at(-1)?.relatedTaskId, relatedId)
   const related = reloaded.workflow!.tasks.find((item) => item.id === relatedId)!
   assert.equal(related.relatedTaskId, completedId)
@@ -1155,8 +1146,9 @@ test('任务变更、延期、撤销、跟进、关联任务和提醒持久化�
   const key = [...storage.values.keys()][0]
   const base = JSON.parse(storage.getItem(key)!)
   const restored = first.reset()
-  assert.equal(restored.workflow?.tasks.length, 0)
-  assert.equal(restored.workflow?.notifications?.length, 0)
+  assert.equal(restored.workflow?.tasks.length, seededTaskCount)
+  assert.equal(restored.workflow?.notifications?.length, seededNotificationCount)
+  assert.ok(!restored.workflow!.tasks.some((item) => item.id === completedId))
   const tamper = (mutate: (data: any) => void, expected: RegExp) => {
     const copy = JSON.parse(JSON.stringify(base))
     mutate(copy)
@@ -1195,9 +1187,7 @@ test('任务变更、延期、撤销、跟进、关联任务和提醒持久化�
     record.note = ''
   }, /追加跟进.*内容|缺少内容/)
   tamper((data) => {
-    const notice = data.workflow.notifications.find(
-      (item: any) => item.type === '任务临期提醒'
-    )
+    const notice = data.workflow.notifications.find((item: any) => item.type === '任务临期提醒')
     notice.recipientIds = []
   }, /接收人/)
 })
