@@ -6,9 +6,43 @@ export type Role = (typeof roles)[number]
 export type Actor = { id: string; name: string; role: Role; unit?: string }
 export type Operator = { id: string; name: string; role: Role }
 
+export type StaffMember = { id: string; name: string; role: Role; unit?: string }
+
+export const demoStaff: StaffMember[] = [
+  { id: 'admin-1', name: '平台管理员', role: 'platform_admin' },
+  { id: 'admin-2', name: '周明', role: 'platform_admin' },
+  { id: 'unit-1', name: '单位管理员', role: 'unit_admin', unit: '县公安局' },
+  { id: 'person-1', name: '责任人', role: 'responsible', unit: '县公安局' },
+  { id: 'person-2', name: '陈警官', role: 'responsible', unit: '县公安局' },
+  { id: 'admin-edu', name: '王老师', role: 'unit_admin', unit: '县教育局' },
+  { id: 'resp-edu-1', name: '李老师', role: 'responsible', unit: '县教育局' },
+  { id: 'resp-edu-2', name: '张老师', role: 'responsible', unit: '县教育局' },
+  { id: 'resp-women-1', name: '徐女士', role: 'responsible', unit: '县妇联' },
+  { id: 'resp-women-2', name: '何女士', role: 'responsible', unit: '县妇联' },
+  { id: 'admin-xiping', name: '叶主任', role: 'unit_admin', unit: '西屏街道办' },
+  { id: 'resp-xiping-1', name: '刘网格', role: 'responsible', unit: '西屏街道办' },
+  { id: 'resp-xiping-2', name: '潘网格', role: 'responsible', unit: '西屏街道办' },
+  { id: 'admin-police', name: '郑所长', role: 'unit_admin', unit: '辖区派出所' },
+  { id: 'resp-police-1', name: '周民警', role: 'responsible', unit: '辖区派出所' },
+  { id: 'resp-police-2', name: '吴民警', role: 'responsible', unit: '辖区派出所' },
+  { id: 'admin-grid', name: '金站长', role: 'unit_admin', unit: '社区网格站' },
+  { id: 'resp-grid-1', name: '黄网格员', role: 'responsible', unit: '社区网格站' },
+  { id: 'resp-grid-2', name: '胡网格员', role: 'responsible', unit: '社区网格站' },
+  { id: 'admin-civil', name: '杨科长', role: 'unit_admin', unit: '县民政局' },
+  { id: 'resp-civil-1', name: '许社工', role: 'responsible', unit: '县民政局' },
+  { id: 'resp-civil-2', name: '何社工', role: 'responsible', unit: '县民政局' },
+  { id: 'resp-youth-1', name: '孙干事', role: 'responsible', unit: '团县委' },
+  { id: 'resp-youth-2', name: '蒋干事', role: 'responsible', unit: '团县委' }
+]
+
+export function initialStaff(): StaffMember[] {
+  return demoStaff.map((item) => ({ ...item }))
+}
+
 export type AlertIdentityStatus = '待核实' | '待评估' | '身份无法确认'
 export type EvaluationOutcome = '无需形成任务' | '形成任务'
 export type TaskState = '待分派' | '办理中' | '待审核' | '已办结' | '已撤销'
+export type TaskResponseResult = '已完成' | '无法完成' | '不适用'
 
 export type AlertSource = { department: string; recordId: string }
 
@@ -52,6 +86,67 @@ export type WorkflowAlert = {
   updatedAt: string
 }
 
+export type TaskReview = {
+  at: string
+  operator: Operator
+  decision: '通过' | '退回'
+  comment: string
+}
+
+export type TaskResponse = {
+  id: string
+  at: string
+  operator: Operator
+  explanation: string
+  result: TaskResponseResult
+  reason?: string
+  review?: TaskReview
+}
+
+export type TaskHistoryAction =
+  | '创建任务'
+  | '指派责任人'
+  | '提交反馈'
+  | '审核通过'
+  | '审核退回'
+
+export type TaskHistoryRecord = {
+  id: string
+  at: string
+  operator: Operator
+  action: TaskHistoryAction
+  note?: string
+  reason?: string
+  fromAssigneeId?: string | null
+  toAssigneeId?: string | null
+  fromUnit?: string
+  toUnit?: string
+  responseId?: string
+  comment?: string
+  beforeDueDate?: string
+  afterDueDate?: string
+  relatedTaskId?: string
+  alertId?: string
+  onBehalf?: boolean
+}
+
+export type NotificationType =
+  | '任务分派'
+  | '任务待审核'
+  | '重新提交反馈'
+  | '任务退回'
+  | '任务办结'
+
+export type WorkflowNotification = {
+  id: string
+  at: string
+  type: NotificationType
+  recipientIds: string[]
+  message: string
+  taskId?: string
+  alertId?: string
+}
+
 export type WorkflowTask = {
   id: string
   alertId: string
@@ -60,11 +155,27 @@ export type WorkflowTask = {
   unit: string
   dueDate: string
   state: TaskState
+  assigneeId: string | null
+  responses: TaskResponse[]
+  history: TaskHistoryRecord[]
   createdAt: string
   updatedAt: string
 }
 
-export type WorkflowState = { alerts: WorkflowAlert[]; tasks: WorkflowTask[] }
+export type WorkflowState = {
+  alerts: WorkflowAlert[]
+  tasks: WorkflowTask[]
+  staff?: StaffMember[]
+  notifications?: WorkflowNotification[]
+}
+
+export type AssignTaskInput = { assigneeId: string; reason?: string }
+export type SubmitResponseInput = {
+  explanation: string
+  result: TaskResponseResult
+  reason?: string
+}
+export type ReviewTaskInput = { decision: '通过' | '退回'; comment?: string }
 
 export type RegisterAlertInput = {
   source: AlertSource
@@ -93,12 +204,15 @@ export type CorrectRiskInput = {
 }
 
 export function emptyWorkflow(): WorkflowState {
-  return { alerts: [], tasks: [] }
+  return { alerts: [], tasks: [], staff: initialStaff(), notifications: [] }
 }
 
 function ensureWorkflow(db: Database): WorkflowState {
   if (!db.workflow) db.workflow = emptyWorkflow()
-  return db.workflow
+  const state = db.workflow
+  if (!state.staff) state.staff = initialStaff()
+  if (!state.notifications) state.notifications = []
+  return state
 }
 
 function operatorOf(actor: Actor): Operator {
@@ -117,6 +231,60 @@ const identityStatuses = ['待核实', '待评估', '身份无法确认'] as con
 const evaluationOutcomes = ['无需形成任务', '形成任务'] as const
 const taskStates = ['待分派', '办理中', '待审核', '已办结', '已撤销'] as const
 const verificationActions = ['登记预警', '关联人员', '身份无法确认', '重新打开核实'] as const
+const responseResults = ['已完成', '无法完成', '不适用'] as const
+const reviewDecisions = ['通过', '退回'] as const
+const taskHistoryActions = [
+  '创建任务',
+  '指派责任人',
+  '提交反馈',
+  '审核通过',
+  '审核退回'
+] as const
+const notificationTypes = [
+  '任务分派',
+  '任务待审核',
+  '重新提交反馈',
+  '任务退回',
+  '任务办结'
+] as const
+
+function staffMembers(state: WorkflowState): StaffMember[] {
+  return state.staff ?? []
+}
+
+function unitAdmins(state: WorkflowState, unit: string): StaffMember[] {
+  return staffMembers(state).filter((item) => item.role === 'unit_admin' && item.unit === unit)
+}
+
+function platformAdmins(state: WorkflowState): StaffMember[] {
+  return staffMembers(state).filter((item) => item.role === 'platform_admin')
+}
+
+function taskRecipients(state: WorkflowState, task: WorkflowTask, extra: string[] = []) {
+  const ids = new Set<string>()
+  if (task.assigneeId) ids.add(task.assigneeId)
+  const admins = unitAdmins(state, task.unit)
+  for (const admin of admins) ids.add(admin.id)
+  if (admins.length === 0) for (const admin of platformAdmins(state)) ids.add(admin.id)
+  for (const id of extra) ids.add(id)
+  return [...ids]
+}
+
+function reviewRecipients(state: WorkflowState, task: WorkflowTask) {
+  const admins = unitAdmins(state, task.unit)
+  return (admins.length > 0 ? admins : platformAdmins(state)).map((item) => item.id)
+}
+
+function pushNotification(
+  db: Database,
+  state: WorkflowState,
+  notification: Omit<WorkflowNotification, 'id'> & { recipientIds: string[] }
+) {
+  const list = state.notifications ?? (state.notifications = [])
+  const record: WorkflowNotification = { id: `TZ-${db.next++}`, ...notification }
+  list.push(record)
+  return record
+}
 
 function isRecord(value: unknown): value is Record<string, any> {
   return typeof value === 'object' && value !== null
@@ -141,6 +309,174 @@ export function workflow(db: Database, actor: Actor) {
     getAlert(alertId: string): WorkflowAlert {
       requirePlatformAdmin(actor, '查看预警来源')
       return findAlert(state, alertId)
+    },
+
+    getTask(taskId: string): WorkflowTask {
+      const task = findTask(state, taskId)
+      requireTaskAccess(actor, task)
+      return task
+    },
+
+    assignTask(
+      taskId: string,
+      input: AssignTaskInput,
+      now = localTime()
+    ): WorkflowTask {
+      const task = findTask(state, taskId)
+      const reason = (input?.reason ?? '').trim()
+      let onBehalf = false
+      if (actor.role === 'unit_admin') {
+        if (actor.unit !== task.unit) throw Error('仅本单位管理员可以指派责任人')
+      } else if (actor.role === 'platform_admin') {
+        if (unitAdmins(state, task.unit).length > 0)
+          throw Error('该单位已有管理员，不能代为指派责任人')
+        if (!reason) throw Error('代为指派责任人必须填写原因')
+        onBehalf = true
+      } else {
+        throw Error('仅分管单位管理员或平台管理员可以指派责任人')
+      }
+      if (task.state !== '待分派') throw Error('仅待分派的任务可以指派责任人')
+      const assignee = staffMembers(state).find((item) => item.id === (input?.assigneeId ?? '').trim())
+      if (!assignee || assignee.role !== 'responsible' || assignee.unit !== task.unit)
+        throw Error('请选择任务所属单位的责任人')
+      task.assigneeId = assignee.id
+      task.state = '办理中'
+      task.updatedAt = now
+      task.history.push({
+        id: `LS-${db.next++}`,
+        at: now,
+        operator: operatorOf(actor),
+        action: '指派责任人',
+        toAssigneeId: assignee.id,
+        ...(reason ? { reason } : {}),
+        ...(onBehalf ? { onBehalf: true } : {})
+      })
+      pushNotification(db, state, {
+        at: now,
+        type: '任务分派',
+        taskId: task.id,
+        alertId: task.alertId,
+        recipientIds: taskRecipients(state, task),
+        message: `任务「${task.title}」已分派给${assignee.name}`
+      })
+      return task
+    },
+
+    submitResponse(
+      taskId: string,
+      input: SubmitResponseInput,
+      now = localTime()
+    ): WorkflowTask {
+      const task = findTask(state, taskId)
+      if (actor.role !== 'responsible') throw Error('仅责任人可以提交任务反馈')
+      if (task.assigneeId !== actor.id) throw Error('仅任务责任人可以提交反馈')
+      if (task.state !== '办理中') throw Error('当前任务状态不可提交反馈，仅办理中的任务可以提交')
+      const explanation = (input?.explanation ?? '').trim()
+      if (!explanation) throw Error('请填写任务办理说明')
+      if (!responseResults.includes(input?.result as TaskResponseResult))
+        throw Error('请选择任务办理结果')
+      const reason = (input?.reason ?? '').trim()
+      if (input.result !== '已完成' && !reason)
+        throw Error('无法完成或不适用必须填写原因')
+      const response: TaskResponse = {
+        id: `FK-${db.next++}`,
+        at: now,
+        operator: operatorOf(actor),
+        explanation,
+        result: input.result,
+        ...(reason ? { reason } : {})
+      }
+      task.responses.push(response)
+      task.state = '待审核'
+      task.updatedAt = now
+      task.history.push({
+        id: `LS-${db.next++}`,
+        at: now,
+        operator: operatorOf(actor),
+        action: '提交反馈',
+        responseId: response.id,
+        note: explanation,
+        ...(reason ? { reason } : {})
+      })
+      const resubmission = task.responses.length > 1
+      pushNotification(db, state, {
+        at: now,
+        type: resubmission ? '重新提交反馈' : '任务待审核',
+        taskId: task.id,
+        alertId: task.alertId,
+        recipientIds: reviewRecipients(state, task),
+        message: `任务「${task.title}」已提交反馈，等待审核`
+      })
+      return task
+    },
+
+    reviewTask(
+      taskId: string,
+      input: ReviewTaskInput,
+      now = localTime()
+    ): WorkflowTask {
+      const task = findTask(state, taskId)
+      if (actor.role === 'unit_admin') {
+        if (actor.unit !== task.unit) throw Error('仅本单位管理员可以审核任务反馈')
+      } else if (actor.role === 'platform_admin') {
+        if (unitAdmins(state, task.unit).length > 0)
+          throw Error('仅本单位管理员可以审核任务反馈')
+      } else {
+        throw Error('仅分管单位管理员可以审核任务反馈')
+      }
+      if (task.state !== '待审核') throw Error('仅待审核的任务可以审核')
+      const pending = [...task.responses].reverse().find((item) => !item.review)
+      if (!pending) throw Error('没有待审核的任务反馈')
+      if (!reviewDecisions.includes(input?.decision as '通过' | '退回'))
+        throw Error('请选择审核结论')
+      const comment = (input?.comment ?? '').trim()
+      if (input.decision === '退回' && !comment)
+        throw Error('退回反馈必须填写审核意见')
+      pending.review = {
+        at: now,
+        operator: operatorOf(actor),
+        decision: input.decision,
+        comment
+      }
+      task.updatedAt = now
+      if (input.decision === '退回') {
+        task.state = '办理中'
+        task.history.push({
+          id: `LS-${db.next++}`,
+          at: now,
+          operator: operatorOf(actor),
+          action: '审核退回',
+          responseId: pending.id,
+          comment
+        })
+        pushNotification(db, state, {
+          at: now,
+          type: '任务退回',
+          taskId: task.id,
+          alertId: task.alertId,
+          recipientIds: taskRecipients(state, task),
+          message: `任务「${task.title}」反馈被退回：${comment}`
+        })
+      } else {
+        task.state = '已办结'
+        task.history.push({
+          id: `LS-${db.next++}`,
+          at: now,
+          operator: operatorOf(actor),
+          action: '审核通过',
+          responseId: pending.id,
+          ...(comment ? { comment } : {})
+        })
+        pushNotification(db, state, {
+          at: now,
+          type: '任务办结',
+          taskId: task.id,
+          alertId: task.alertId,
+          recipientIds: taskRecipients(state, task),
+          message: `任务「${task.title}」审核通过并办结`
+        })
+      }
+      return task
     },
 
     registerAlert(input: RegisterAlertInput, now = localTime()): WorkflowAlert {
@@ -287,6 +623,17 @@ export function workflow(db: Database, actor: Actor) {
         alertId: alert.id,
         ...item,
         state: '待分派',
+        assigneeId: null,
+        responses: [],
+        history: [
+          {
+            id: `LS-${db.next++}`,
+            at: now,
+            operator: operatorOf(actor),
+            action: '创建任务',
+            alertId: alert.id
+          }
+        ],
         createdAt: now,
         updatedAt: now
       }))
@@ -337,6 +684,19 @@ function findAlert(state: WorkflowState, id: string) {
   return alert
 }
 
+function findTask(state: WorkflowState, id: string) {
+  const task = state.tasks.find((item) => item.id === id)
+  if (!task) throw Error('任务不存在')
+  return task
+}
+
+function requireTaskAccess(actor: Actor, task: WorkflowTask) {
+  if (actor.role === 'platform_admin') return
+  if (actor.role === 'unit_admin' && actor.unit === task.unit) return
+  if (actor.role === 'responsible' && task.assigneeId === actor.id) return
+  throw Error('无权查看该任务')
+}
+
 export function validateWorkflow(db: Database) {
   if (db.workflow === undefined) return
   const state: any = db.workflow
@@ -346,6 +706,24 @@ export function validateWorkflow(db: Database) {
   const taskIds = new Set<string>()
   const taskMap = new Map<string, any>()
   const sources = new Set<string>()
+  const staffIds = new Set<string>()
+  const staffById = new Map<string, any>()
+
+  if (state.staff !== undefined) {
+    if (!Array.isArray(state.staff)) throw Error('业务人员数据格式错误')
+    for (const member of state.staff) {
+      if (!isRecord(member)) throw Error('业务人员记录格式错误')
+      if (!nonEmpty(member.id) || staffIds.has(member.id)) throw Error('业务人员编号格式错误')
+      if (!nonEmpty(member.name)) throw Error('业务人员姓名格式错误')
+      if (!roles.includes(member.role)) throw Error('业务人员角色格式错误')
+      if (member.unit !== undefined && typeof member.unit !== 'string')
+        throw Error('业务人员单位格式错误')
+      if (member.role !== 'platform_admin' && !nonEmpty(member.unit))
+        throw Error('业务人员缺少所属单位')
+      staffIds.add(member.id)
+      staffById.set(member.id, member)
+    }
+  }
 
   for (const task of state.tasks) {
     if (!isRecord(task)) throw Error('任务记录格式错误')
@@ -359,6 +737,84 @@ export function validateWorkflow(db: Database) {
     if (!nonEmpty(task.dueDate) || !validTime(task.dueDate)) throw Error('任务截止时间格式错误')
     if (!taskStates.includes(task.state)) throw Error('任务状态格式错误')
     if (!nonEmpty(task.createdAt) || !nonEmpty(task.updatedAt)) throw Error('任务时间格式错误')
+    if ('assigneeId' in task) {
+      if (task.assigneeId !== null && !nonEmpty(task.assigneeId))
+        throw Error('任务办理人格式错误')
+      if (task.assigneeId !== null) {
+        if (state.staff !== undefined) {
+          const member = staffById.get(task.assigneeId)
+          if (!member) throw Error('任务办理人不存在')
+          if (member.role !== 'responsible' || member.unit !== task.unit)
+            throw Error('任务办理人不是本单位责任人')
+        }
+      }
+      if (task.state === '待分派' && task.assigneeId !== null)
+        throw Error('待分派任务不应指定办理人')
+      if (task.state !== '待分派' && task.state !== '已撤销' && !task.assigneeId)
+        throw Error('进行中的任务缺少办理人')
+    }
+    let responseIds = new Set<string>()
+    if ('responses' in task) {
+      if (!Array.isArray(task.responses)) throw Error('任务反馈格式错误')
+      for (const response of task.responses) {
+        if (!isRecord(response)) throw Error('任务反馈格式错误')
+        if (!nonEmpty(response.id) || responseIds.has(response.id))
+          throw Error('任务反馈编号格式错误')
+        responseIds.add(response.id)
+        if (!nonEmpty(response.at) || !validTime(response.at)) throw Error('任务反馈时间格式错误')
+        if (!validOperator(response.operator)) throw Error('任务反馈操作人格式错误')
+        if (!nonEmpty(response.explanation)) throw Error('任务反馈缺少办理说明')
+        if (!responseResults.includes(response.result)) throw Error('任务反馈结果格式错误')
+        if (response.result !== '已完成' && !nonEmpty(response.reason))
+          throw Error('无法完成或不适用反馈缺少原因')
+        if (response.review !== undefined) {
+          if (!isRecord(response.review)) throw Error('任务审核记录格式错误')
+          if (!nonEmpty(response.review.at) || !validTime(response.review.at))
+            throw Error('任务审核时间格式错误')
+          if (!validOperator(response.review.operator)) throw Error('任务审核操作人格式错误')
+          if (!reviewDecisions.includes(response.review.decision))
+            throw Error('任务审核结论格式错误')
+          if (response.review.decision === '退回' && !nonEmpty(response.review.comment))
+            throw Error('审核退回缺少审核意见')
+        }
+      }
+      if (task.state === '待审核') {
+        const last = task.responses.at(-1)
+        if (!last || last.review) throw Error('待审核任务缺少待审核反馈')
+      }
+      if (task.state === '已办结') {
+        const last = task.responses.at(-1)
+        if (!last || last.review?.decision !== '通过') throw Error('已办结任务反馈状态格式错误')
+      }
+      if (task.state === '办理中') {
+        const last = task.responses.at(-1)
+        if (last && !last.review) throw Error('办理中任务不应存在未审核反馈')
+      }
+    }
+    if ('history' in task) {
+      if (!Array.isArray(task.history)) throw Error('任务办理记录格式错误')
+      const historyIds = new Set<string>()
+      for (const record of task.history) {
+        if (!isRecord(record)) throw Error('任务办理记录格式错误')
+        if (!nonEmpty(record.id) || historyIds.has(record.id))
+          throw Error('任务办理记录编号格式错误')
+        historyIds.add(record.id)
+        if (!nonEmpty(record.at) || !validTime(record.at)) throw Error('任务办理记录时间格式错误')
+        if (!validOperator(record.operator)) throw Error('任务办理记录操作人格式错误')
+        if (!taskHistoryActions.includes(record.action)) throw Error('任务办理动作格式错误')
+        if (record.action === '指派责任人' && !nonEmpty(record.toAssigneeId))
+          throw Error('指派记录缺少责任人')
+        if (record.onBehalf === true && !nonEmpty(record.reason))
+          throw Error('代为指派缺少原因')
+        if (
+          ['提交反馈', '审核通过', '审核退回'].includes(record.action) &&
+          !nonEmpty(record.responseId)
+        )
+          throw Error('任务办理记录缺少反馈编号')
+        if (record.responseId !== undefined && !responseIds.has(record.responseId))
+          throw Error('任务办理记录关联的反馈不存在')
+      }
+    }
   }
 
   for (const alert of state.alerts) {
@@ -446,5 +902,30 @@ export function validateWorkflow(db: Database) {
 
   for (const task of state.tasks) {
     if (!alertIds.has(task.alertId)) throw Error('任务关联的预警不存在')
+  }
+
+  if (state.notifications !== undefined) {
+    if (!Array.isArray(state.notifications)) throw Error('通知数据格式错误')
+    const notificationIds = new Set<string>()
+    for (const record of state.notifications) {
+      if (!isRecord(record)) throw Error('通知记录格式错误')
+      if (!nonEmpty(record.id) || notificationIds.has(record.id))
+        throw Error('通知编号格式错误')
+      notificationIds.add(record.id)
+      if (!nonEmpty(record.at) || !validTime(record.at)) throw Error('通知时间格式错误')
+      if (!notificationTypes.includes(record.type)) throw Error('通知类型格式错误')
+      if (!Array.isArray(record.recipientIds) || record.recipientIds.length === 0)
+        throw Error('通知缺少接收人')
+      for (const recipientId of record.recipientIds) {
+        if (!nonEmpty(recipientId)) throw Error('通知接收人格式错误')
+        if (state.staff !== undefined && !staffIds.has(recipientId))
+          throw Error('通知接收人不存在')
+      }
+      if (!nonEmpty(record.message)) throw Error('通知内容格式错误')
+      if (record.taskId !== undefined && !taskMap.has(record.taskId))
+        throw Error('通知关联的任务不存在')
+      if (record.alertId !== undefined && !alertIds.has(record.alertId))
+        throw Error('通知关联的预警不存在')
+    }
   }
 }
