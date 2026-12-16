@@ -1180,31 +1180,59 @@ body {
   letter-spacing: 2px;
   white-space: nowrap;
 }
-.mo-stat {
-  margin-left: auto;
+/* 顶部统计胶囊：置于实时预警流水之上，放大字号突出关键数字 */
+.feed-stat {
+  flex: none;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(24, 144, 255, 0.28);
+  background: linear-gradient(180deg, rgba(12, 46, 88, 0.72), rgba(6, 26, 52, 0.72));
+  box-shadow: inset 0 0 16px rgba(24, 144, 255, 0.12);
+}
+.fs-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.fs-lb {
   font-size: 12.5px;
+  color: #9fc6e6;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.fs-v {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 13px;
   color: #9fc6e6;
   white-space: nowrap;
 }
-.mo-stat b {
+.fs-v b {
   font-family: var(--num);
-  font-size: 16px;
+  font-size: 24px;
+  line-height: 1;
   color: #4fc3ff;
-  margin: 0 3px;
-  text-shadow: 0 0 8px rgba(36, 180, 255, 0.4);
+  text-shadow: 0 0 10px rgba(36, 180, 255, 0.45);
 }
-.mo-stat .vd {
-  width: 1px;
-  height: 12px;
-  background: rgba(24, 144, 255, 0.4);
-}
-.mo-stat .mut b {
-  color: #8fb6d9;
-  font-size: 13px;
+.fs-v.mut b {
+  font-size: 17px;
+  color: #b9dcf5;
   text-shadow: none;
+}
+.feed-stat .vd {
+  flex: none;
+  width: 1px;
+  height: 34px;
+  background: rgba(24, 144, 255, 0.4);
 }
 .live {
   width: 8px;
@@ -1307,7 +1335,7 @@ body {
 .feed-wrap {
   position: absolute;
   left: 10px;
-  top: 42px;
+  top: 10px;
   bottom: 10px;
   width: 382px;
   z-index: 6;

@@ -57,21 +57,24 @@ onBeforeUnmount(() => {
     <div class="map-tint"></div>
     <div class="map-ovl">
       <span class="mo-title"><i class="live"></i>预警实时地图 · 松阳县</span>
-      <span class="mo-stat">
-        <span
-          >近1小时预警<b id="mapWarnN">{{ hourly }}</b
-          >条</span
-        ><i class="vd"></i>
-        <span
-          >待处置<b id="mapTodoN">{{ pending }}</b
-          >条</span
-        ><i class="vd"></i>
-        <span class="mut"
-          >更新<b id="mapUpd">{{ clock }}</b></span
-        >
-      </span>
     </div>
     <div class="feed-wrap" id="feedPanel" :class="`feed-${dim}`">
+      <div class="feed-stat">
+        <div class="fs-item">
+          <span class="fs-lb">近1小时预警</span>
+          <span class="fs-v"><b id="mapWarnN">{{ hourly }}</b>条</span>
+        </div>
+        <i class="vd"></i>
+        <div class="fs-item">
+          <span class="fs-lb">待处置</span>
+          <span class="fs-v"><b id="mapTodoN">{{ pending }}</b>条</span>
+        </div>
+        <i class="vd"></i>
+        <div class="fs-item">
+          <span class="fs-lb">更新时间</span>
+          <span class="fs-v mut"><b id="mapUpd">{{ clock }}</b></span>
+        </div>
+      </div>
       <div class="feed-hd">
         <i class="live"></i><span class="tt">实时预警流水</span>
         <span
