@@ -13,7 +13,7 @@ import {
 import type { Database, Category } from './model'
 
 export function seed(base = Date.now()): Database {
-  const db: Database = { next: 1001, rows: [] }
+  const db: Database = { next: 1001, rows: [], workflow: { alerts: [], tasks: [] } }
   const ago = (minutes: number) => localTime(base - minutes * 60000)
   const names =
     '陈小禾 王明远 李晨曦 林安 周一诺 徐嘉宁 张亦辰 赵思齐 吴雨桐 郑乐 孙子墨 蒋天晴 叶嘉树 金文清 刘晓宁 胡星宇 杨安然 许嘉言 黄可心 李知夏'.split(
