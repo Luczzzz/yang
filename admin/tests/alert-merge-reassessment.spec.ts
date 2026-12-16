@@ -456,6 +456,112 @@ test('重新评估改为无需形成任务时保留先前评估，并逐项决�
   )
 })
 
+test('重新评估撤销任务时通知全部历任与现任责任人及经手管理员', () => {
+  const db = database()
+  const flow = workflow(db, admin)
+  const alert = freshAlert(db, 'reassess-involved')
+  const task = flow.evaluateAlert(
+    alert.id,
+    {
+      outcome: '形成任务',
+      explanation: '需要办理',
+      tasks: [taskInput('核查线索')]
+    },
+    '2026-12-16 09:10'
+  ).tasks[0]
+  const [firstResponsible, secondResponsible] = demoStaff.filter(
+    (item) => item.role === 'responsible' && item.unit === '县公安局'
+  )
+  const unitAdminActor = actorOf(staffOf('unit_admin', '县公安局'))
+  workflow(db, unitAdminActor).assignTask(
+    task.id,
+    { assigneeId: firstResponsible.id },
+    '2026-12-16 09:20'
+  )
+  workflow(db, unitAdminActor).reassignTask(
+    task.id,
+    { assigneeId: secondResponsible.id, reason: '原责任人临时抽调' },
+    '2026-12-16 09:30'
+  )
+  flow.reassessAlert(
+    alert.id,
+    {
+      outcome: '无需形成任务',
+      explanation: '新信息排除风险',
+      taskDecisions: [{ taskId: task.id, cancel: true, reason: '无需继续办理' }]
+    },
+    '2026-12-16 10:00'
+  )
+  const notice = db.workflow!.notifications!.at(-1)!
+  assert.equal(notice.type, '任务撤销')
+  assert.equal(notice.taskId, task.id)
+  assert.ok(notice.recipientIds.includes(firstResponsible.id))
+  assert.ok(notice.recipientIds.includes(secondResponsible.id))
+  assert.ok(notice.recipientIds.includes(unitAdminActor.id))
+})
+
+test('来源变更决定为重新评估预警时标记待重新评估，并在完成重新评估后清除', () => {
+  const db = database()
+  const flow = workflow(db, admin)
+  const alert = freshAlert(db, 'source-reevaluate')
+  flow.evaluateAlert(
+    alert.id,
+    { outcome: '无需形成任务', explanation: '初评无需任务' },
+    '2026-12-16 09:10'
+  )
+  const changed = flow.recordSourceChange(
+    alert.id,
+    { type: '更正', description: '来源记录时间更正', reason: '部门补录' },
+    '2026-12-16 09:20'
+  )
+  const changeId = changed.sourceChanges!.at(-1)!.id
+  const decided = flow.decideSourceChange(
+    alert.id,
+    changeId,
+    { decision: '重新评估预警', note: '更正后需复核评估依据' },
+    '2026-12-16 09:30'
+  )
+  assert.equal(decided.needsReevaluation, true)
+  assert.equal(flow.getAlertView(alert.id).needsReevaluation, true)
+  assert.throws(
+    () => flow.addTask(alert.id, taskInput('补建'), '待重新评估时补建', '2026-12-16 09:35'),
+    /重新评估/
+  )
+  const reassessed = flow.reassessAlert(
+    alert.id,
+    { outcome: '无需形成任务', explanation: '复核后仍无需任务' },
+    '2026-12-16 09:40'
+  )
+  assert.equal(reassessed.alert.needsReevaluation, false)
+  assert.equal(flow.getAlertView(alert.id).needsReevaluation, false)
+  assert.equal(reassessed.alert.evaluations.length, 2)
+})
+
+test('无需形成任务评估后允许补建任务并保留原评估结论', () => {
+  const db = database()
+  const flow = workflow(db, admin)
+  const alert = freshAlert(db, 'add-task-no-task')
+  flow.evaluateAlert(
+    alert.id,
+    { outcome: '无需形成任务', explanation: '初评无需任务' },
+    '2026-12-16 09:10'
+  )
+  const added = flow.addTask(
+    alert.id,
+    taskInput('补建核查', '县教育局'),
+    '新线索出现需补充核查',
+    '2026-12-16 09:30'
+  )
+  const view = flow.getAlertView(alert.id)
+  assert.equal(view.latestEvaluation?.outcome, '无需形成任务')
+  assert.deepEqual(view.latestEvaluation?.taskIds, [])
+  assert.equal(view.evaluations.length, 1)
+  assert.equal(view.tasks.length, 1)
+  assert.equal(view.tasks[0].id, added.id)
+  assert.equal(added.history[0].action, '创建任务')
+  assert.equal(added.history[0].reason, '新线索出现需补充核查')
+})
+
 test('重新评估不自动变更任务状态，改判为形成任务时保留先前评估并创建新任务', () => {
   const db = database()
   const baselineTasks = db.workflow!.tasks.length

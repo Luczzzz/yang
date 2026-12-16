@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { seed } from '../src/business/seed'
 import { repository } from '../src/business/repository'
-import { demoStaff, workflow } from '../src/business/workflow'
+import { demoStaff, isOverdueTask, workflow } from '../src/business/workflow'
 import type { Actor, StaffMember } from '../src/business/workflow'
 
 const admin: Actor = { id: 'admin-1', name: '平台管理员', role: 'platform_admin' }
@@ -197,7 +197,7 @@ test('改派被退回任务不清除已有反馈、审核历史或原截止时�
   )
 })
 
-test('跨单位调整由平台管理员操作，记录变更并通知相关办理人且保留历史', () => {
+test('跨单位调整由平台管理员操作，记录变更并通知相关责任人且保留历史', () => {
   const { db, task, responsible } = prepareAssigned()
   const unitAdmin = actorOf(staffOf('unit_admin', '县公安局'))
   const oldAdmin = actorOf(staffOf('unit_admin', '县公安局'))
@@ -686,6 +686,30 @@ test('到期提醒支持配置提前时点、重复间隔和渠道，且不提�
       .filter((item) => item.taskId === canceled.task.id).length,
     0
   )
+})
+
+test('待分派任务也提醒单位管理员，逾期升级通知平台管理员，公共逾期规则保持一致', () => {
+  const { db, task } = prepareTask(database(), '县公安局', '2026-12-18 18:00')
+  const unitAdmin = actorOf(staffOf('unit_admin', '县公安局'))
+  assert.equal(task.state, '待分派')
+  const beforeDue = workflow(db, admin).runDueReminders('2026-12-17 19:00')
+  assert.equal(beforeDue.length, 1)
+  const notice = beforeDue[0]
+  assert.equal(notice.type, '任务临期提醒')
+  assert.equal(notice.taskId, task.id)
+  assert.ok(notice.recipientIds.includes(unitAdmin.id))
+  assert.equal(notice.recipientIds.includes(admin.id), false)
+  assert.equal(notice.recipientIds.includes(staffOf('responsible', '县公安局').id), false)
+  const overdue = workflow(db, admin).runDueReminders('2026-12-18 18:30')
+  assert.equal(overdue.length, 1)
+  assert.equal(overdue[0].type, '任务逾期提醒')
+  assert.ok(overdue[0].recipientIds.includes(unitAdmin.id))
+  assert.ok(overdue[0].recipientIds.includes(admin.id))
+  assert.ok(overdue[0].recipientIds.includes('admin-2'))
+  assert.equal(isOverdueTask(task, new Date('2026-12-17 19:00').getTime()), false)
+  assert.equal(isOverdueTask(task, new Date('2026-12-18 18:30').getTime()), true)
+  assert.equal(isOverdueTask({ ...task, state: '已办结' }, 0), false)
+  assert.equal(isOverdueTask({ ...task, state: '已撤销' }, 0), false)
 })
 
 function prepareCompleted(unit = '县公安局') {

@@ -53,6 +53,8 @@ export const useBusiness = defineStore('business', () => {
       : { id: 'admin-1', name: '平台管理员', role: 'platform_admin' }
   })
   const isPlatform = computed(() => actor.value.role === 'platform_admin')
+  const canViewRecords = computed(() => isPlatform.value)
+  const canManageRecords = computed(() => isPlatform.value)
   watch(
     staff,
     (members) => {
@@ -68,7 +70,7 @@ export const useBusiness = defineStore('business', () => {
     actorId.value = savedActor
   }
 
-  const data = computed<Entry[]>(() => database.value.rows)
+  const data = computed<Entry[]>(() => (isPlatform.value ? database.value.rows : []))
   const people = computed(() => data.value.filter((r): r is Person => r.kind === 'person'))
   const byId = computed(() => new Map(people.value.map((p) => [p.id, p])))
   const staffById = computed(() => new Map(staff.value.map((item) => [item.id, item])))
@@ -82,14 +84,11 @@ export const useBusiness = defineStore('business', () => {
     }
   }
 
-  const alerts = computed<AlertView[]>(() =>
-    scoped(() => workflow(database.value, actor.value).listAlertViews(), [])
-  )
-  const tasks = computed<TaskView[]>(() =>
-    scoped(() => workflow(database.value, actor.value).listTaskViews(), [])
-  )
+  const flow = computed(() => workflow(database.value, actor.value))
+  const alerts = computed<AlertView[]>(() => scoped(() => flow.value.listAlertViews(), []))
+  const tasks = computed<TaskView[]>(() => scoped(() => flow.value.listTaskViews(), []))
   const notifications = computed<NotificationView[]>(() =>
-    scoped(() => workflow(database.value, actor.value).listNotifications(), [])
+    scoped(() => flow.value.listNotifications(), [])
   )
 
   function selectActor(id: string) {
@@ -100,7 +99,7 @@ export const useBusiness = defineStore('business', () => {
     return true
   }
 
-  function commit(change: (db: Database, actor: Actor) => void) {
+  function persist(change: (db: Database, actor: Actor) => void) {
     try {
       database.value = repo.change((db) => change(db, actor.value))
       failure.value = false
@@ -115,10 +114,18 @@ export const useBusiness = defineStore('business', () => {
     }
   }
 
+  function commit(change: (db: Database, actor: Actor) => void) {
+    if (!isPlatform.value) {
+      ElMessage.error('仅平台管理员可以维护人员档案、宣教活动与走访记录')
+      return false
+    }
+    return persist(change)
+  }
+
   function runWorkflow(
-    change: (flow: ReturnType<typeof workflow>, db: Database, actor: Actor) => void
+    change: (current: ReturnType<typeof workflow>, db: Database, actor: Actor) => void
   ) {
-    return commit((db, current) => change(workflow(db, current), db, current))
+    return persist((db, current) => change(workflow(db, current), db, current))
   }
 
   function reset() {
@@ -142,6 +149,8 @@ export const useBusiness = defineStore('business', () => {
     actor,
     actorId,
     isPlatform,
+    canViewRecords,
+    canManageRecords,
     alerts,
     tasks,
     notifications,

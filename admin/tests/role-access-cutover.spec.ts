@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { seed } from '../src/business/seed'
 import { repository } from '../src/business/repository'
 import { demoStaff, workflow } from '../src/business/workflow'
+import { canAccessPath, menusForRole, roleHomePath } from '../src/router/routes/staticRoutes'
 import type { Actor, StaffMember } from '../src/business/workflow'
 
 function staffOf(role: StaffMember['role'], unit?: string) {
@@ -735,4 +736,123 @@ test('来源数据更正处理决定保留审计且不自动改写预警结论�
   target.sourceChanges[0].decision.decision = '无效决定'
   storage.setItem(key, JSON.stringify(tampered))
   assert.throws(() => repository(storage).load(), /来源数据变更处理决定/)
+})
+
+test('人员档案、宣教活动与走访记录仅平台管理员可访问路由与菜单', () => {
+  const platformPaths = menusForRole('platform_admin').map((menu) => menu.path)
+  for (const path of ['/alerts', '/tasks', '/person', '/activity', '/visit']) {
+    assert.ok(platformPaths.includes(path))
+    assert.equal(canAccessPath(path, 'platform_admin'), true)
+  }
+  for (const role of ['unit_admin', 'responsible'] as const) {
+    assert.deepEqual(
+      menusForRole(role).map((menu) => menu.path),
+      ['/tasks']
+    )
+    for (const path of ['/alerts', '/person', '/activity', '/visit']) {
+      assert.equal(canAccessPath(path, role), false)
+    }
+    assert.equal(canAccessPath('/tasks', role), true)
+    assert.equal(roleHomePath(role), '/tasks')
+  }
+})
+
+test('公共任务读取返回脱敏克隆投影，不泄露预警来源、无关单位历史或可篡改原数据', () => {
+  const db = database()
+  const { alert, tasks } = createAlertWithTasks(db, 'sanitize')
+  const task = tasks[0]
+  workflow(db, unitAdmin).assignTask(task.id, { assigneeId: responsible.id }, '2026-12-16 10:00')
+  workflow(db, responsible).submitResponse(
+    task.id,
+    { explanation: '已核查', result: '已完成' },
+    '2026-12-16 11:00'
+  )
+  workflow(db, unitAdmin).reviewTask(
+    task.id,
+    { decision: '退回', comment: '请补充材料' },
+    '2026-12-16 12:00'
+  )
+  workflow(db, admin).changeTaskUnit(
+    task.id,
+    { unit: '县教育局', reason: '应由教育部门办理' },
+    '2026-12-16 13:00'
+  )
+  workflow(db, otherUnitAdmin).assignTask(
+    task.id,
+    { assigneeId: otherResponsible.id },
+    '2026-12-16 14:00'
+  )
+  workflow(db, otherResponsible).submitResponse(
+    task.id,
+    { explanation: '教育部门已完成', result: '已完成' },
+    '2026-12-16 15:00'
+  )
+  workflow(db, otherUnitAdmin).reviewTask(task.id, { decision: '通过' }, '2026-12-16 16:00')
+  const platformTask = workflow(db, admin).getTask(task.id)
+  platformTask.title = '篡改标题'
+  platformTask.history[0].action = '审核通过'
+  assert.equal(db.workflow!.tasks.find((item) => item.id === task.id)!.title, task.title)
+  assert.equal(
+    db.workflow!.tasks.find((item) => item.id === task.id)!.history[0].action,
+    '创建任务'
+  )
+
+  const oldAdminTask = workflow(db, unitAdmin).getTask(task.id)
+  assert.equal('alertId' in oldAdminTask, false)
+  assert.equal('relatedTaskId' in oldAdminTask, false)
+  const oldAdminRaw = JSON.stringify(oldAdminTask)
+  assert.equal(oldAdminRaw.includes('"source"'), false)
+  assert.equal(oldAdminRaw.includes('"recordId"'), false)
+  assert.equal(oldAdminRaw.includes(alert.source.recordId), false)
+  assert.equal(oldAdminRaw.includes(otherResponsible.id), false)
+  assert.equal(oldAdminRaw.includes(otherUnitAdmin.id), false)
+  assert.equal('fromAlertId' in oldAdminTask.history[0], false)
+  assert.ok(oldAdminTask.history.some((item) => item.operator.id === unitAdmin.id))
+  oldAdminTask.state = '办理中'
+  assert.equal(db.workflow!.tasks.find((item) => item.id === task.id)!.state, '已办结')
+
+  const oldResponsibleTask = workflow(db, responsible).getTask(task.id)
+  const oldResponsibleRaw = JSON.stringify(oldResponsibleTask)
+  assert.equal(oldResponsibleRaw.includes(otherResponsible.id), false)
+  assert.equal(oldResponsibleRaw.includes(otherUnitAdmin.id), false)
+  assert.equal(oldResponsibleRaw.includes('"alertId"'), false)
+  assert.ok(oldResponsibleTask.responses.every((item) => item.operator.id === responsible.id))
+  assert.ok(oldResponsibleTask.responses.every((item) => item.explanation === '已核查'))
+
+  const newAdminTask = workflow(db, otherUnitAdmin).getTask(task.id)
+  const newAdminRaw = JSON.stringify(newAdminTask)
+  assert.equal(newAdminRaw.includes(responsible.id), false)
+  assert.equal(newAdminRaw.includes(unitAdmin.id), false)
+  assert.equal(newAdminRaw.includes('"alertId"'), false)
+  assert.ok(newAdminTask.history.some((item) => item.operator.id === otherUnitAdmin.id))
+  assert.ok(newAdminTask.responses.every((item) => item.operator.id === otherResponsible.id))
+
+  const oldAdminView = workflow(db, unitAdmin).getTaskView(task.id)
+  const oldAdminViewRaw = JSON.stringify(oldAdminView)
+  assert.equal(oldAdminViewRaw.includes(otherResponsible.id), false)
+  assert.equal(oldAdminViewRaw.includes(otherUnitAdmin.id), false)
+  assert.equal(oldAdminView.alert, null)
+})
+
+test('业务工作流只读调用不初始化或改写数据库，首次变更才挂载工作流状态', () => {
+  const db: any = { next: 1, rows: [] }
+  const flow = workflow(db, admin)
+  const capabilities = flow.getCapabilities()
+  assert.equal(capabilities.canViewRecords, true)
+  assert.equal(capabilities.canManageRecords, true)
+  assert.deepEqual(flow.listTaskViews(), [])
+  assert.equal('workflow' in db, false)
+  assert.equal(workflow(db, unitAdmin).getCapabilities().canViewRecords, false)
+  assert.equal('workflow' in db, false)
+  const created = flow.registerAlert(
+    {
+      source: { department: '县公安局', recordId: 'SR-READ-ONLY' },
+      category: '防犯罪',
+      level: '中风险'
+    },
+    '2026-12-16 09:00'
+  )
+  assert.ok(db.workflow)
+  assert.equal(db.workflow.alerts.length, 1)
+  assert.equal(db.workflow.alerts[0].id, created.id)
 })
