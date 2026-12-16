@@ -70,6 +70,34 @@ export type RiskCorrection = {
   after: { category: Category; level: RiskLevel }
 }
 
+export type TaskOwnershipDecision = {
+  taskId: string
+  alertId: string
+  reason?: string
+}
+
+export type AlertMergeRecord = {
+  id: string
+  at: string
+  operator: Operator
+  action: '合并预警' | '撤销合并'
+  mainAlertId: string
+  mergedAlertIds: string[]
+  reason?: string
+  taskAssignments?: TaskOwnershipDecision[]
+}
+
+export type SourceChangeType = '更正' | '撤回'
+
+export type SourceChangeRecord = {
+  id: string
+  at: string
+  operator: Operator
+  type: SourceChangeType
+  description: string
+  reason?: string
+}
+
 export type WorkflowAlert = {
   id: string
   source: AlertSource
@@ -82,6 +110,11 @@ export type WorkflowAlert = {
   verificationHistory: VerificationRecord[]
   evaluations: EvaluationRecord[]
   corrections: RiskCorrection[]
+  mergedAlertIds?: string[]
+  mergedIntoAlertId?: string | null
+  mergeHistory?: AlertMergeRecord[]
+  needsReevaluation?: boolean
+  sourceChanges?: SourceChangeRecord[]
   createdAt: string
   updatedAt: string
 }
@@ -119,6 +152,7 @@ export type TaskHistoryAction =
   | '拒绝撤销'
   | '追加跟进'
   | '创建关联任务'
+  | '调整预警归属'
 
 export type TaskHistoryRecord = {
   id: string
@@ -138,6 +172,8 @@ export type TaskHistoryRecord = {
   relatedTaskId?: string
   alertId?: string
   requestId?: string
+  fromAlertId?: string
+  toAlertId?: string
   onBehalf?: boolean
 }
 
@@ -157,6 +193,8 @@ export type NotificationType =
   | '撤销拒绝'
   | '任务临期提醒'
   | '任务逾期提醒'
+  | '来源记录更正'
+  | '来源记录撤回'
 
 export type WorkflowNotification = {
   id: string
@@ -264,6 +302,32 @@ export type CorrectRiskInput = {
   reason: string
 }
 
+export type MergeAlertsInput = {
+  mergedAlertIds: string[]
+  reason?: string
+}
+
+export type ReverseMergeInput = {
+  taskAssignments?: TaskOwnershipDecision[]
+  reason?: string
+}
+
+export type TaskCancellationDecision = {
+  taskId: string
+  cancel: boolean
+  reason?: string
+}
+
+export type SourceChangeInput = {
+  type: SourceChangeType
+  description: string
+  reason?: string
+}
+
+export type ReassessAlertInput =
+  | { outcome: '无需形成任务'; explanation: string; taskDecisions?: TaskCancellationDecision[] }
+  | { outcome: '形成任务'; explanation?: string; tasks: TaskInput[] }
+
 export function emptyWorkflow(): WorkflowState {
   return { alerts: [], tasks: [], staff: initialStaff(), notifications: [] }
 }
@@ -313,7 +377,8 @@ const taskHistoryActions = [
   '撤销任务',
   '拒绝撤销',
   '追加跟进',
-  '创建关联任务'
+  '创建关联任务',
+  '调整预警归属'
 ] as const
 const notificationTypes = [
   '任务分派',
@@ -330,11 +395,15 @@ const notificationTypes = [
   '任务撤销',
   '撤销拒绝',
   '任务临期提醒',
-  '任务逾期提醒'
+  '任务逾期提醒',
+  '来源记录更正',
+  '来源记录撤回'
 ] as const
 const requestTypes = ['延期', '撤销'] as const
 const requestStatuses = ['待处理', '已批准', '已拒绝'] as const
 const requestDecisions = ['批准', '拒绝'] as const
+const mergeActions = ['合并预警', '撤销合并'] as const
+const sourceChangeTypes = ['更正', '撤回'] as const
 
 function staffMembers(state: WorkflowState): StaffMember[] {
   return state.staff ?? []
@@ -405,6 +474,55 @@ function validOperator(value: unknown): value is Operator {
     nonEmpty(value.name) &&
     roles.includes(value.role as Role)
   )
+}
+
+function alertHasTasks(state: WorkflowState, alertId: string) {
+  return state.tasks.some((task) => task.alertId === alertId)
+}
+
+function normalizeTaskInput(task: TaskInput) {
+  const item: Partial<TaskInput> = task ?? {}
+  const title = item.title?.trim() ?? ''
+  const requirements = item.requirements?.trim() ?? ''
+  const unit = item.unit?.trim() ?? ''
+  const dueDate = item.dueDate?.trim() ?? ''
+  if (!title) throw Error('请填写任务标题')
+  if (!requirements) throw Error('请填写任务办理要求')
+  if (!unit) throw Error('请选择分管单位')
+  if (!validTime(dueDate)) throw Error('请填写有效的任务截止时间')
+  return { title, requirements, unit, dueDate }
+}
+
+function makeTask(
+  db: Database,
+  alertId: string,
+  item: ReturnType<typeof normalizeTaskInput>,
+  operator: Operator,
+  now: string,
+  extra: Pick<TaskHistoryRecord, 'reason' | 'note'> = {}
+): WorkflowTask {
+  return {
+    id: `RW-${db.next++}`,
+    alertId,
+    ...item,
+    state: '待分派',
+    assigneeId: null,
+    responses: [],
+    requests: [],
+    followUps: [],
+    history: [
+      {
+        id: `LS-${db.next++}`,
+        at: now,
+        operator,
+        action: '创建任务',
+        alertId,
+        ...extra
+      }
+    ],
+    createdAt: now,
+    updatedAt: now
+  }
 }
 
 export function workflow(db: Database, actor: Actor) {
@@ -493,7 +611,9 @@ export function workflow(db: Database, actor: Actor) {
         throw Error('仅分管单位管理员或平台管理员可以指派责任人')
       }
       if (task.state !== '待分派') throw Error('仅待分派的任务可以指派责任人')
-      const assignee = staffMembers(state).find((item) => item.id === (input?.assigneeId ?? '').trim())
+      const assignee = staffMembers(state).find(
+        (item) => item.id === (input?.assigneeId ?? '').trim()
+      )
       if (!assignee || assignee.role !== 'responsible' || assignee.unit !== task.unit)
         throw Error('请选择任务所属单位的责任人')
       task.assigneeId = assignee.id
@@ -1003,8 +1123,7 @@ export function workflow(db: Database, actor: Actor) {
       if (!responseResults.includes(input?.result as TaskResponseResult))
         throw Error('请选择任务办理结果')
       const reason = (input?.reason ?? '').trim()
-      if (input.result !== '已完成' && !reason)
-        throw Error('无法完成或不适用必须填写原因')
+      if (input.result !== '已完成' && !reason) throw Error('无法完成或不适用必须填写原因')
       const response: TaskResponse = {
         id: `FK-${db.next++}`,
         at: now,
@@ -1037,17 +1156,12 @@ export function workflow(db: Database, actor: Actor) {
       return task
     },
 
-    reviewTask(
-      taskId: string,
-      input: ReviewTaskInput,
-      now = localTime()
-    ): WorkflowTask {
+    reviewTask(taskId: string, input: ReviewTaskInput, now = localTime()): WorkflowTask {
       const task = findTask(state, taskId)
       if (actor.role === 'unit_admin') {
         if (actor.unit !== task.unit) throw Error('仅本单位管理员可以审核任务反馈')
       } else if (actor.role === 'platform_admin') {
-        if (unitAdmins(state, task.unit).length > 0)
-          throw Error('仅本单位管理员可以审核任务反馈')
+        if (unitAdmins(state, task.unit).length > 0) throw Error('仅本单位管理员可以审核任务反馈')
       } else {
         throw Error('仅分管单位管理员可以审核任务反馈')
       }
@@ -1057,8 +1171,7 @@ export function workflow(db: Database, actor: Actor) {
       if (!reviewDecisions.includes(input?.decision as '通过' | '退回'))
         throw Error('请选择审核结论')
       const comment = (input?.comment ?? '').trim()
-      if (input.decision === '退回' && !comment)
-        throw Error('退回反馈必须填写审核意见')
+      if (input.decision === '退回' && !comment) throw Error('退回反馈必须填写审核意见')
       pending.review = {
         at: now,
         operator: operatorOf(actor),
@@ -1147,6 +1260,11 @@ export function workflow(db: Database, actor: Actor) {
         ],
         evaluations: [],
         corrections: [],
+        mergedAlertIds: [],
+        mergedIntoAlertId: null,
+        mergeHistory: [],
+        needsReevaluation: false,
+        sourceChanges: [],
         createdAt: now,
         updatedAt: now
       }
@@ -1211,8 +1329,9 @@ export function workflow(db: Database, actor: Actor) {
     ): { alert: WorkflowAlert; tasks: WorkflowTask[] } {
       requirePlatformAdmin(actor, '评估预警')
       const alert = findAlert(state, alertId)
+      if (alert.mergedIntoAlertId) throw Error('已合并的预警请对主预警进行评估')
       if (alert.identityStatus !== '待评估') throw Error('请先核实预警关联人员后再评估')
-      if (alert.evaluations.length > 0) throw Error('该预警已完成评估')
+      if (alert.evaluations.length > 0 && !alert.needsReevaluation) throw Error('该预警已完成评估')
       if (input.outcome !== '无需形成任务' && input.outcome !== '形成任务')
         throw Error('请选择评估结论')
       const explanation = (input.explanation ?? '').trim()
@@ -1228,44 +1347,16 @@ export function workflow(db: Database, actor: Actor) {
           taskIds: []
         }
         alert.evaluations.push(record)
+        alert.needsReevaluation = false
         alert.updatedAt = now
         return { alert, tasks: [] }
       }
       const rawTasks = input.tasks ?? []
       if (rawTasks.length === 0) throw Error('形成任务必须至少创建一项任务')
-      const prepared = rawTasks.map((task) => {
-        const item: Partial<TaskInput> = task ?? {}
-        const title = item.title?.trim() ?? ''
-        const requirements = item.requirements?.trim() ?? ''
-        const unit = item.unit?.trim() ?? ''
-        const dueDate = item.dueDate?.trim() ?? ''
-        if (!title) throw Error('请填写任务标题')
-        if (!requirements) throw Error('请填写任务办理要求')
-        if (!unit) throw Error('请选择分管单位')
-        if (!validTime(dueDate)) throw Error('请填写有效的任务截止时间')
-        return { title, requirements, unit, dueDate }
-      })
-      const tasks: WorkflowTask[] = prepared.map((item) => ({
-        id: `RW-${db.next++}`,
-        alertId: alert.id,
-        ...item,
-        state: '待分派',
-        assigneeId: null,
-        responses: [],
-        requests: [],
-        followUps: [],
-        history: [
-          {
-            id: `LS-${db.next++}`,
-            at: now,
-            operator: operatorOf(actor),
-            action: '创建任务',
-            alertId: alert.id
-          }
-        ],
-        createdAt: now,
-        updatedAt: now
-      }))
+      const prepared = rawTasks.map(normalizeTaskInput)
+      const tasks: WorkflowTask[] = prepared.map((item) =>
+        makeTask(db, alert.id, item, operatorOf(actor), now)
+      )
       state.tasks.push(...tasks)
       const record: EvaluationRecord = {
         outcome: input.outcome,
@@ -1275,6 +1366,7 @@ export function workflow(db: Database, actor: Actor) {
         taskIds: tasks.map((task) => task.id)
       }
       alert.evaluations.push(record)
+      alert.needsReevaluation = false
       alert.updatedAt = now
       return { alert, tasks }
     },
@@ -1301,6 +1393,295 @@ export function workflow(db: Database, actor: Actor) {
         reason,
         before,
         after
+      })
+      return alert
+    },
+
+    mergeAlerts(mainAlertId: string, input: MergeAlertsInput, now = localTime()): WorkflowAlert {
+      requirePlatformAdmin(actor, '合并预警')
+      const main = findAlert(state, mainAlertId)
+      const rawIds = Array.isArray(input?.mergedAlertIds) ? input.mergedAlertIds : []
+      const ids = rawIds.map((id) => (id ?? '').trim())
+      if (ids.length === 0) throw Error('请选择需要合并的预警')
+      if (new Set(ids).size !== ids.length) throw Error('合并预警不能重复')
+      if (ids.includes(main.id)) throw Error('主预警不能与自身合并')
+      if (main.mergedIntoAlertId || (main.mergedAlertIds?.length ?? 0) > 0)
+        throw Error('该预警已参与合并，不能重复合并')
+      if (alertHasTasks(state, main.id)) throw Error('有关联任务的预警不可参与合并')
+      const merged = ids.map((id) => findAlert(state, id))
+      for (const alert of merged) {
+        if (alert.mergedIntoAlertId || (alert.mergedAlertIds?.length ?? 0) > 0)
+          throw Error('该预警已参与合并，不能重复合并')
+        if (alertHasTasks(state, alert.id)) throw Error('有关联任务的预警不可参与合并')
+      }
+      const reason = (input?.reason ?? '').trim()
+      const operator = operatorOf(actor)
+      main.mergedAlertIds = ids.slice()
+      for (const alert of merged) alert.mergedIntoAlertId = main.id
+      main.needsReevaluation = true
+      main.updatedAt = now
+      const relation = {
+        action: '合并预警' as const,
+        mainAlertId: main.id,
+        mergedAlertIds: ids.slice(),
+        ...(reason ? { reason } : {})
+      }
+      const recordFor = (): AlertMergeRecord => ({
+        id: `HB-${db.next++}`,
+        at: now,
+        operator,
+        ...relation
+      })
+      const mainHistory = main.mergeHistory ?? (main.mergeHistory = [])
+      mainHistory.push(recordFor())
+      for (const alert of merged) {
+        alert.updatedAt = now
+        const history = alert.mergeHistory ?? (alert.mergeHistory = [])
+        history.push(recordFor())
+      }
+      return main
+    },
+
+    reverseMerge(
+      mainAlertId: string,
+      input: ReverseMergeInput = {},
+      now = localTime()
+    ): WorkflowAlert {
+      requirePlatformAdmin(actor, '撤销合并预警')
+      const main = findAlert(state, mainAlertId)
+      if (main.mergedIntoAlertId) throw Error('该预警不是主预警，无法撤销合并')
+      const mergedIds = main.mergedAlertIds ?? []
+      if (mergedIds.length === 0) throw Error('该预警没有可撤销的合并')
+      const children = mergedIds.map((id) => findAlert(state, id))
+      for (const child of children) {
+        if (child.mergedIntoAlertId !== main.id) throw Error('预警合并关系不一致')
+      }
+      const operator = operatorOf(actor)
+      const mainTasks = state.tasks.filter((task) => task.alertId === main.id)
+      const rawAssignments = Array.isArray(input?.taskAssignments) ? input.taskAssignments : []
+      const decisions = new Map<string, TaskOwnershipDecision>()
+      for (const raw of rawAssignments) {
+        const taskId = (raw?.taskId ?? '').trim()
+        if (!taskId) throw Error('任务归属决定缺少任务')
+        if (decisions.has(taskId)) throw Error('任务归属决定重复')
+        const task = findTask(state, taskId)
+        if (task.alertId !== main.id) throw Error('任务归属决定必须针对主预警的关联任务')
+        const targetId = (raw?.alertId ?? '').trim()
+        if (!targetId) throw Error('请指定任务归属预警')
+        if (targetId !== main.id && !mergedIds.includes(targetId))
+          throw Error('任务只能归属主预警或恢复的原预警')
+        const reason = (raw?.reason ?? '').trim()
+        if (targetId === main.id && !reason) throw Error('任务留在主预警必须填写原因')
+        decisions.set(taskId, {
+          taskId,
+          alertId: targetId,
+          ...(reason ? { reason } : {})
+        })
+      }
+      for (const task of mainTasks) {
+        if (!decisions.has(task.id)) throw Error('请逐项指定任务归属')
+      }
+      const assignments = mainTasks.map((task) => decisions.get(task.id)!)
+      const reversalReason = (input?.reason ?? '').trim()
+      const relation = {
+        action: '撤销合并' as const,
+        mainAlertId: main.id,
+        mergedAlertIds: mergedIds.slice(),
+        ...(reversalReason ? { reason: reversalReason } : {}),
+        ...(assignments.length > 0 ? { taskAssignments: assignments } : {})
+      }
+      const recordFor = (): AlertMergeRecord => ({
+        id: `HB-${db.next++}`,
+        at: now,
+        operator,
+        ...relation,
+        ...(relation.taskAssignments ? { taskAssignments: relation.taskAssignments.slice() } : {})
+      })
+      for (const task of mainTasks) {
+        const decision = decisions.get(task.id)!
+        const targetId = decision.alertId
+        task.alertId = targetId
+        task.updatedAt = now
+        task.history.push({
+          id: `LS-${db.next++}`,
+          at: now,
+          operator,
+          action: '调整预警归属',
+          fromAlertId: main.id,
+          toAlertId: targetId,
+          ...(decision.reason ? { reason: decision.reason } : {})
+        })
+        if (targetId !== main.id) {
+          pushNotification(db, state, {
+            at: now,
+            type: '任务归属调整',
+            taskId: task.id,
+            alertId: targetId,
+            recipientIds: taskRecipients(state, task),
+            message: `任务「${task.title}」随撤销合并调整至原预警`
+          })
+        }
+      }
+      main.mergedAlertIds = []
+      main.needsReevaluation = false
+      main.updatedAt = now
+      const mainHistory = main.mergeHistory ?? (main.mergeHistory = [])
+      mainHistory.push(recordFor())
+      for (const child of children) {
+        child.mergedIntoAlertId = null
+        child.updatedAt = now
+        const history = child.mergeHistory ?? (child.mergeHistory = [])
+        history.push(recordFor())
+      }
+      return main
+    },
+
+    reassessAlert(
+      alertId: string,
+      input: ReassessAlertInput,
+      now = localTime()
+    ): { alert: WorkflowAlert; tasks: WorkflowTask[] } {
+      requirePlatformAdmin(actor, '重新评估预警')
+      const alert = findAlert(state, alertId)
+      if (alert.mergedIntoAlertId) throw Error('已合并的预警请对主预警进行评估')
+      if (alert.identityStatus !== '待评估') throw Error('请先核实预警关联人员后再评估')
+      if (alert.evaluations.length === 0) throw Error('该预警尚未评估')
+      if (input?.outcome !== '无需形成任务' && input?.outcome !== '形成任务')
+        throw Error('请选择评估结论')
+      const explanation = (input.explanation ?? '').trim()
+      if (input.outcome === '无需形成任务') {
+        if (!explanation) throw Error('请填写无需形成任务的说明')
+        const extraTasks = 'tasks' in input && Array.isArray(input.tasks) ? input.tasks : []
+        if (extraTasks.length > 0) throw Error('无需形成任务不能创建任务')
+        const associatedTasks = state.tasks.filter((task) => task.alertId === alert.id)
+        const rawDecisions = Array.isArray(input.taskDecisions) ? input.taskDecisions : []
+        const decisions = new Map<string, TaskCancellationDecision>()
+        for (const raw of rawDecisions) {
+          const taskId = (raw?.taskId ?? '').trim()
+          if (!taskId) throw Error('任务撤销决定缺少任务')
+          if (decisions.has(taskId)) throw Error('任务撤销决定重复')
+          const task = findTask(state, taskId)
+          if (task.alertId !== alert.id) throw Error('任务不属于该预警')
+          if (task.state === '已撤销') throw Error('任务已撤销，无需重复决定')
+          if (typeof raw.cancel !== 'boolean') throw Error('请逐项决定是否撤销任务')
+          const reason = (raw.reason ?? '').trim()
+          if (raw.cancel) {
+            if (!reason) throw Error('撤销任务必须填写原因')
+            if (task.state === '已办结') throw Error('已办结任务不可撤销')
+          }
+          decisions.set(taskId, {
+            taskId,
+            cancel: raw.cancel,
+            ...(reason ? { reason } : {})
+          })
+        }
+        for (const task of associatedTasks) {
+          if (task.state === '已撤销') continue
+          if (!decisions.has(task.id)) throw Error('请逐项决定是否撤销已有任务')
+        }
+        const operator = operatorOf(actor)
+        for (const task of associatedTasks) {
+          const decision = decisions.get(task.id)
+          if (!decision || !decision.cancel) continue
+          const reason = decision.reason!
+          task.state = '已撤销'
+          task.updatedAt = now
+          task.history.push({
+            id: `LS-${db.next++}`,
+            at: now,
+            operator,
+            action: '撤销任务',
+            reason
+          })
+          pushNotification(db, state, {
+            at: now,
+            type: '任务撤销',
+            taskId: task.id,
+            alertId: alert.id,
+            recipientIds: taskRecipients(state, task),
+            message: `任务「${task.title}」已撤销：${reason}`
+          })
+        }
+        const record: EvaluationRecord = {
+          outcome: input.outcome,
+          explanation,
+          operator,
+          at: now,
+          taskIds: []
+        }
+        alert.evaluations.push(record)
+        alert.needsReevaluation = false
+        alert.updatedAt = now
+        return { alert, tasks: [] }
+      }
+      const rawTasks = input.tasks ?? []
+      if (rawTasks.length === 0) throw Error('形成任务必须至少创建一项任务')
+      const prepared = rawTasks.map(normalizeTaskInput)
+      const tasks: WorkflowTask[] = prepared.map((item) =>
+        makeTask(db, alert.id, item, operatorOf(actor), now)
+      )
+      state.tasks.push(...tasks)
+      const record: EvaluationRecord = {
+        outcome: input.outcome,
+        explanation,
+        operator: operatorOf(actor),
+        at: now,
+        taskIds: tasks.map((task) => task.id)
+      }
+      alert.evaluations.push(record)
+      alert.needsReevaluation = false
+      alert.updatedAt = now
+      return { alert, tasks }
+    },
+
+    addTask(alertId: string, input: TaskInput, reason: string, now = localTime()): WorkflowTask {
+      requirePlatformAdmin(actor, '补建任务')
+      const alert = findAlert(state, alertId)
+      if (alert.mergedIntoAlertId) throw Error('已合并的预警请对主预警补建任务')
+      if (alert.identityStatus !== '待评估') throw Error('请先核实预警关联人员后再评估')
+      if (alert.evaluations.length === 0) throw Error('请先完成预警评估后再补建任务')
+      if (alert.needsReevaluation) throw Error('请先重新评估预警后再补建任务')
+      const note = (reason ?? '').trim()
+      if (!note) throw Error('补建任务必须填写原因')
+      const item = normalizeTaskInput(input)
+      const task = makeTask(db, alert.id, item, operatorOf(actor), now, { reason: note })
+      state.tasks.push(task)
+      alert.updatedAt = now
+      return task
+    },
+
+    recordSourceChange(
+      alertId: string,
+      input: SourceChangeInput,
+      now = localTime()
+    ): WorkflowAlert {
+      requirePlatformAdmin(actor, '记录来源数据变更')
+      const alert = findAlert(state, alertId)
+      if (!sourceChangeTypes.includes(input?.type as SourceChangeType))
+        throw Error('请选择来源数据变更类型')
+      const description = (input?.description ?? '').trim()
+      if (!description) throw Error('请填写来源数据变更说明')
+      const reason = (input?.reason ?? '').trim()
+      const record: SourceChangeRecord = {
+        id: `LY-${db.next++}`,
+        at: now,
+        operator: operatorOf(actor),
+        type: input.type,
+        description,
+        ...(reason ? { reason } : {})
+      }
+      const changes = alert.sourceChanges ?? (alert.sourceChanges = [])
+      changes.push(record)
+      alert.updatedAt = now
+      const type = input.type === '更正' ? '来源记录更正' : '来源记录撤回'
+      pushNotification(db, state, {
+        at: now,
+        type,
+        alertId: alert.id,
+        recipientIds: platformAdmins(state).map((item) => item.id),
+        message: `来源记录 ${alert.source.department}/${alert.source.recordId} ${
+          input.type === '更正' ? '已更正' : '已撤回'
+        }：${description}`
       })
       return alert
     }
@@ -1381,8 +1762,7 @@ export function validateWorkflow(db: Database) {
     if (!taskStates.includes(task.state)) throw Error('任务状态格式错误')
     if (!nonEmpty(task.createdAt) || !nonEmpty(task.updatedAt)) throw Error('任务时间格式错误')
     if ('assigneeId' in task) {
-      if (task.assigneeId !== null && !nonEmpty(task.assigneeId))
-        throw Error('任务办理人格式错误')
+      if (task.assigneeId !== null && !nonEmpty(task.assigneeId)) throw Error('任务办理人格式错误')
       if (task.assigneeId !== null) {
         if (state.staff !== undefined) {
           const member = staffById.get(task.assigneeId)
@@ -1517,6 +1897,24 @@ export function validateWorkflow(db: Database) {
         }
         if (record.onBehalf === true && !nonEmpty(record.reason))
           throw Error('代为指派缺少原因')
+        if (record.action === '撤销任务' && !nonEmpty(record.reason))
+          throw Error('撤销任务缺少原因')
+        if (record.action === '调整预警归属') {
+          if (!nonEmpty(record.fromAlertId) || !nonEmpty(record.toAlertId))
+            throw Error('调整预警归属记录缺少预警')
+          if (record.fromAlertId === record.toAlertId && !nonEmpty(record.reason))
+            throw Error('留在主预警缺少原因')
+          if (
+            Array.isArray(state.alerts) &&
+            !state.alerts.some((item: any) => isRecord(item) && item.id === record.fromAlertId)
+          )
+            throw Error('任务归属调整的原预警不存在')
+          if (
+            Array.isArray(state.alerts) &&
+            !state.alerts.some((item: any) => isRecord(item) && item.id === record.toAlertId)
+          )
+            throw Error('任务归属调整的目标预警不存在')
+        }
         if (
           ['提交反馈', '审核通过', '审核退回'].includes(record.action) &&
           !nonEmpty(record.responseId)
@@ -1627,7 +2025,18 @@ export function validateWorkflow(db: Database) {
       for (const taskId of record.taskIds) {
         if (!nonEmpty(taskId)) throw Error('评估关联任务格式错误')
         const task = taskMap.get(taskId)
-        if (!task || task.alertId !== alert.id) throw Error('评估关联的任务不存在')
+        if (!task) throw Error('评估关联的任务不存在')
+        if (task.alertId !== alert.id) {
+          const moved =
+            Array.isArray(task.history) &&
+            task.history.some(
+              (item: any) =>
+                item.action === '调整预警归属' &&
+                item.fromAlertId === alert.id &&
+                item.toAlertId === task.alertId
+            )
+          if (!moved) throw Error('评估关联的任务不存在')
+        }
       }
     }
     if (!Array.isArray(alert.corrections)) throw Error('预警更正历史格式错误')
@@ -1650,6 +2059,78 @@ export function validateWorkflow(db: Database) {
       )
         throw Error('更正记录未发生变化')
     }
+    if (alert.mergedAlertIds !== undefined) {
+      if (!Array.isArray(alert.mergedAlertIds)) throw Error('预警合并关系格式错误')
+      const seen = new Set<string>()
+      for (const id of alert.mergedAlertIds) {
+        if (!nonEmpty(id) || seen.has(id)) throw Error('预警合并关系格式错误')
+        seen.add(id)
+      }
+    }
+    if (alert.mergedIntoAlertId !== undefined) {
+      if (alert.mergedIntoAlertId !== null && !nonEmpty(alert.mergedIntoAlertId))
+        throw Error('预警合并关系格式错误')
+    }
+    if (alert.needsReevaluation !== undefined && typeof alert.needsReevaluation !== 'boolean')
+      throw Error('预警重新评估标记格式错误')
+    if (alert.mergeHistory !== undefined) {
+      if (!Array.isArray(alert.mergeHistory)) throw Error('预警合并历史格式错误')
+      const historyIds = new Set<string>()
+      for (const record of alert.mergeHistory) {
+        if (!isRecord(record)) throw Error('预警合并历史格式错误')
+        if (!nonEmpty(record.id) || historyIds.has(record.id))
+          throw Error('预警合并历史编号格式错误')
+        historyIds.add(record.id)
+        if (!nonEmpty(record.at) || !validTime(record.at)) throw Error('合并时间格式错误')
+        if (!validOperator(record.operator)) throw Error('合并操作人格式错误')
+        if (!mergeActions.includes(record.action)) throw Error('合并动作格式错误')
+        if (!nonEmpty(record.mainAlertId)) throw Error('合并关系缺少主预警')
+        if (!Array.isArray(record.mergedAlertIds) || record.mergedAlertIds.length === 0)
+          throw Error('合并关系缺少被合并预警')
+        for (const id of record.mergedAlertIds) {
+          if (!nonEmpty(id)) throw Error('合并关系格式错误')
+        }
+        if (record.reason !== undefined && typeof record.reason !== 'string')
+          throw Error('合并原因格式错误')
+        if (record.taskAssignments !== undefined) {
+          if (!Array.isArray(record.taskAssignments)) throw Error('合并任务归属格式错误')
+          const assignedTasks = new Set<string>()
+          for (const decision of record.taskAssignments) {
+            if (!isRecord(decision)) throw Error('合并任务归属格式错误')
+            if (!nonEmpty(decision.taskId) || assignedTasks.has(decision.taskId))
+              throw Error('合并任务归属格式错误')
+            assignedTasks.add(decision.taskId)
+            if (!taskMap.has(decision.taskId)) throw Error('合并历史关联的任务不存在')
+            if (
+              !nonEmpty(decision.alertId) ||
+              (decision.alertId !== record.mainAlertId &&
+                !record.mergedAlertIds.includes(decision.alertId))
+            )
+              throw Error('合并任务归属格式错误')
+            if (decision.reason !== undefined && typeof decision.reason !== 'string')
+              throw Error('合并任务归属原因格式错误')
+            if (decision.alertId === record.mainAlertId && !nonEmpty(decision.reason))
+              throw Error('留在主预警的任务缺少原因')
+          }
+        }
+      }
+    }
+    if (alert.sourceChanges !== undefined) {
+      if (!Array.isArray(alert.sourceChanges)) throw Error('来源数据变更历史格式错误')
+      const changeIds = new Set<string>()
+      for (const record of alert.sourceChanges) {
+        if (!isRecord(record)) throw Error('来源数据变更历史格式错误')
+        if (!nonEmpty(record.id) || changeIds.has(record.id))
+          throw Error('来源数据变更编号格式错误')
+        changeIds.add(record.id)
+        if (!nonEmpty(record.at) || !validTime(record.at)) throw Error('来源数据变更时间格式错误')
+        if (!validOperator(record.operator)) throw Error('来源数据变更操作人格式错误')
+        if (!sourceChangeTypes.includes(record.type)) throw Error('来源数据变更类型格式错误')
+        if (!nonEmpty(record.description)) throw Error('来源数据变更缺少说明')
+        if (record.reason !== undefined && typeof record.reason !== 'string')
+          throw Error('来源数据变更原因格式错误')
+      }
+    }
     if (!nonEmpty(alert.createdAt) || !nonEmpty(alert.updatedAt)) throw Error('预警时间格式错误')
     if (alert.identityStatus === '待评估') {
       if (!nonEmpty(alert.personId)) throw Error('待评估预警缺少关联人员')
@@ -1659,8 +2140,47 @@ export function validateWorkflow(db: Database) {
     }
   }
 
+  const alertMap = new Map<string, any>()
+  for (const alert of state.alerts) alertMap.set(alert.id, alert)
+
+  for (const alert of state.alerts) {
+    const mergedIds: string[] = Array.isArray(alert.mergedAlertIds) ? alert.mergedAlertIds : []
+    const parentId = alert.mergedIntoAlertId ?? null
+    if (parentId && mergedIds.length > 0) throw Error('预警合并关系格式错误')
+    for (const id of mergedIds) {
+      if (!alertIds.has(id)) throw Error('合并的预警不存在')
+      const child = alertMap.get(id)
+      if (child.mergedIntoAlertId !== alert.id) throw Error('预警合并关系不一致')
+    }
+    if (parentId) {
+      if (!alertIds.has(parentId)) throw Error('合并的主预警不存在')
+      const parent = alertMap.get(parentId)
+      if (!Array.isArray(parent.mergedAlertIds) || !parent.mergedAlertIds.includes(alert.id))
+        throw Error('预警合并关系不一致')
+    }
+    if (Array.isArray(alert.mergeHistory)) {
+      for (const record of alert.mergeHistory) {
+        if (!alertIds.has(record.mainAlertId)) throw Error('合并历史关联的主预警不存在')
+        for (const id of record.mergedAlertIds) {
+          if (!alertIds.has(id)) throw Error('合并历史关联的预警不存在')
+        }
+        if (record.mergedAlertIds.includes(record.mainAlertId)) throw Error('合并关系格式错误')
+        if (alert.id !== record.mainAlertId && !record.mergedAlertIds.includes(alert.id))
+          throw Error('合并历史与预警关系不一致')
+      }
+    }
+  }
+
   for (const task of state.tasks) {
     if (!alertIds.has(task.alertId)) throw Error('任务关联的预警不存在')
+    if (alertMap.get(task.alertId).mergedIntoAlertId) throw Error('已合并的预警不能关联任务')
+    if (Array.isArray(task.history)) {
+      for (const record of task.history) {
+        if (record.action !== '调整预警归属') continue
+        if (!alertIds.has(record.fromAlertId)) throw Error('任务归属调整的原预警不存在')
+        if (!alertIds.has(record.toAlertId)) throw Error('任务归属调整的目标预警不存在')
+      }
+    }
   }
 
   if (state.notifications !== undefined) {
@@ -1668,8 +2188,7 @@ export function validateWorkflow(db: Database) {
     const notificationIds = new Set<string>()
     for (const record of state.notifications) {
       if (!isRecord(record)) throw Error('通知记录格式错误')
-      if (!nonEmpty(record.id) || notificationIds.has(record.id))
-        throw Error('通知编号格式错误')
+      if (!nonEmpty(record.id) || notificationIds.has(record.id)) throw Error('通知编号格式错误')
       notificationIds.add(record.id)
       if (!nonEmpty(record.at) || !validTime(record.at)) throw Error('通知时间格式错误')
       if (!notificationTypes.includes(record.type)) throw Error('通知类型格式错误')
@@ -1677,8 +2196,7 @@ export function validateWorkflow(db: Database) {
         throw Error('通知缺少接收人')
       for (const recipientId of record.recipientIds) {
         if (!nonEmpty(recipientId)) throw Error('通知接收人格式错误')
-        if (state.staff !== undefined && !staffIds.has(recipientId))
-          throw Error('通知接收人不存在')
+        if (state.staff !== undefined && !staffIds.has(recipientId)) throw Error('通知接收人不存在')
       }
       if (!nonEmpty(record.message)) throw Error('通知内容格式错误')
       if (record.taskId !== undefined && !taskMap.has(record.taskId))
