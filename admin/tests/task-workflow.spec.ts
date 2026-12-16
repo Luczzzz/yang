@@ -533,7 +533,7 @@ test('任务派发、反馈与审核记录持久化，重置恢复演示人员�
       ],
       staff: demoStaff
     }
-  }, /办理人|反馈/)
+  }, /责任人|反馈/)
   tamper((data) => {
     data.workflow = {
       alerts: [validAlert],
@@ -555,7 +555,7 @@ test('任务派发、反馈与审核记录持久化，重置恢复演示人员�
       ],
       staff: demoStaff
     }
-  }, /办理人|责任人/)
+  }, /责任人/)
   tamper((data) => {
     data.workflow = {
       alerts: [validAlert],

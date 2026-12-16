@@ -136,8 +136,9 @@
     color: var(--el-text-color-regular);
     border-radius: 4px;
   }
+  :global(.actor-menu-popper),
   :global(.actor-menu-popper .el-dropdown-menu) {
-    max-height: min(68vh, 560px);
+    max-height: min(70vh, calc(100dvh - 76px));
     overflow-y: auto;
   }
   @media (max-width: 670px) {

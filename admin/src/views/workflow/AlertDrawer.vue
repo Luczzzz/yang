@@ -129,6 +129,26 @@
   )
 
   const activePeople = computed(() => store.people.filter((person) => person.active))
+  const evaluatedTaskIds = computed(
+    () => new Set((alert.value?.evaluations ?? []).flatMap((item) => item.taskIds))
+  )
+  const addedTaskCount = computed(
+    () => alert.value?.tasks.filter((task) => !evaluatedTaskIds.value.has(task.id)).length ?? 0
+  )
+  function isAddedTask(taskId: string) {
+    return !evaluatedTaskIds.value.has(taskId)
+  }
+  const reevaluationHint = computed(() => {
+    const current = alert.value
+    if (!current?.needsReevaluation) return ''
+    if (current.identityStatus !== '待评估')
+      return '预警已标记“待重新评估”，请先完成身份核实后再重新评估。'
+    if ((current.mergedAlertIds?.length ?? 0) > 0)
+      return '合并后需重新评估：保留既有评估与来源记录，请记录新的评估结论。'
+    if (current.sourceChanges.some((item) => item.decision?.decision === '重新评估预警'))
+      return '来源数据变更处理决定要求重新评估：既有评估与任务状态不会自动改写，请重新记录评估结论。'
+    return '请重新记录评估结论；既有评估与任务状态保留。'
+  })
   const eligibleMergeAlerts = computed(() => {
     const current = alert.value
     if (!current) return []
@@ -566,10 +586,19 @@
             <div class="outcome-head"><span>最新评估结论</span></div>
             <p>尚未评估。核实身份后由平台管理员记录“无需形成任务”或“形成任务”。</p>
           </template>
+          <p v-if="alert.needsReevaluation" class="hint">{{ reevaluationHint }}</p>
+          <p
+            v-if="alert.latestEvaluation?.outcome === '无需形成任务' && addedTaskCount > 0"
+            class="hint"
+          >
+            评估结论为“无需形成任务”，另有
+            {{ addedTaskCount }} 项评估后补建任务，原评估结论继续保留。
+          </p>
         </div>
 
         <ElForm
           v-if="
+            !alert.mergedIntoAlertId &&
             alert.identityStatus === '待评估' &&
             (alert.evaluations.length === 0 || alert.needsReevaluation)
           "
@@ -577,7 +606,9 @@
           class="form-block"
           @submit.prevent="submitEvaluation"
         >
-          <h4>{{ alert.needsReevaluation ? '重新评估（合并后）' : '记录评估' }}</h4>
+          <h4>{{
+            alert.evaluations.length > 0 && alert.needsReevaluation ? '重新评估预警' : '记录评估'
+          }}</h4>
           <ElFormItem label="评估结论" required>
             <ElRadioGroup v-model="evaluationOutcome">
               <ElRadio value="无需形成任务">无需形成任务</ElRadio>
@@ -837,25 +868,35 @@
         <p v-if="alert.tasks.length === 0" class="empty">
           该预警暂无关联任务。评估结论与任务状态分别记录，任务变化不会覆盖评估结论。
         </p>
-        <ul v-else class="task-list">
-          <li v-for="task in alert.tasks" :key="task.id">
-            <div>
-              <button class="link-title" @click="emit('open-task', task.id)">
-                {{ task.title }}
-              </button>
-              <small
-                >{{ task.unit }} · {{ task.assigneeName || '待指派' }} · 截止 {{ task.dueDate }} ·
-                {{ task.id }}</small
-              >
-            </div>
-            <div class="task-state">
-              <ElTag :type="taskStateType(task.state)" effect="light" size="small">{{
-                task.state
-              }}</ElTag>
-              <ElButton link type="primary" @click="emit('open-task', task.id)">查看任务</ElButton>
-            </div>
-          </li>
-        </ul>
+        <template v-else>
+          <p v-if="addedTaskCount > 0" class="hint">
+            其中 {{ addedTaskCount }} 项为评估后补建任务，原评估结论继续保留。
+          </p>
+          <ul class="task-list">
+            <li v-for="task in alert.tasks" :key="task.id">
+              <div>
+                <button class="link-title" @click="emit('open-task', task.id)">
+                  {{ task.title }}
+                </button>
+                <ElTag v-if="isAddedTask(task.id)" type="info" effect="plain" size="small"
+                  >补建任务</ElTag
+                >
+                <small
+                  >{{ task.unit }} · {{ task.assigneeName || '待指派' }} · 截止 {{ task.dueDate }} ·
+                  {{ task.id }}</small
+                >
+              </div>
+              <div class="task-state">
+                <ElTag :type="taskStateType(task.state)" effect="light" size="small">{{
+                  task.state
+                }}</ElTag>
+                <ElButton link type="primary" @click="emit('open-task', task.id)"
+                  >查看任务</ElButton
+                >
+              </div>
+            </li>
+          </ul>
+        </template>
       </section>
 
       <section>
@@ -1063,6 +1104,16 @@
               <strong>处理决定：{{ change.decision.decision }}</strong>
               <small>{{ change.decision.operator.name }} · {{ change.decision.at }}</small>
               <p v-if="change.decision.note">说明：{{ change.decision.note }}</p>
+              <p
+                v-if="change.decision.decision === '重新评估预警' && alert.needsReevaluation"
+                class="hint"
+              >
+                {{
+                  alert.identityStatus === '待评估'
+                    ? '预警已标记“待重新评估”，请在上方“预警评估”完成重新评估。'
+                    : '预警已标记“待重新评估”，请先完成身份核实后再重新评估。'
+                }}
+              </p>
             </div>
             <div v-else class="decision-form">
               <ElSelect v-model="sourceDecisions[change.id].decision"

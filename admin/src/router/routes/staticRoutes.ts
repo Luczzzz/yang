@@ -34,7 +34,7 @@ const sections: BusinessSection[] = [
     path: '/person',
     title: '人员档案',
     icon: 'User',
-    roles: ['platform_admin', 'unit_admin', 'responsible'],
+    roles: ['platform_admin'],
     kind: 'person',
     component: () => import('@/views/business/index.vue')
   },
@@ -43,7 +43,7 @@ const sections: BusinessSection[] = [
     path: '/activity',
     title: '宣教活动',
     icon: 'Reading',
-    roles: ['platform_admin', 'unit_admin', 'responsible'],
+    roles: ['platform_admin'],
     kind: 'activity',
     component: () => import('@/views/business/index.vue')
   },
@@ -52,7 +52,7 @@ const sections: BusinessSection[] = [
     path: '/visit',
     title: '走访记录',
     icon: 'DocumentChecked',
-    roles: ['platform_admin', 'unit_admin', 'responsible'],
+    roles: ['platform_admin'],
     kind: 'visit',
     component: () => import('@/views/business/index.vue')
   }

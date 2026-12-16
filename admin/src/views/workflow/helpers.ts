@@ -1,9 +1,12 @@
+import { isOverdueTask } from '@/business/workflow'
 import type {
   AlertIdentityStatus,
   EvaluationOutcome,
   TaskHistoryView,
   TaskState
 } from '@/business/workflow'
+
+export { isOverdueTask }
 
 export function taskStateType(
   state: TaskState
@@ -30,11 +33,6 @@ export function identityType(status: AlertIdentityStatus): 'warning' | 'primary'
 
 export function evaluationType(outcome: EvaluationOutcome): 'success' | 'primary' {
   return outcome === '无需形成任务' ? 'success' : 'primary'
-}
-
-export function isOverdueTask(task: { state: TaskState; dueDate: string }, now = Date.now()) {
-  if (task.state === '已办结' || task.state === '已撤销') return false
-  return new Date(task.dueDate.replace(' ', 'T')).getTime() < now
 }
 
 export function historyDetail(record: TaskHistoryView) {
