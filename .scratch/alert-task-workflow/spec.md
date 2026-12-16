@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: resolved
 
 # 预警评估与任务办理流程
 

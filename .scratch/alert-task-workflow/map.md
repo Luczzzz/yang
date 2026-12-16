@@ -2,32 +2,33 @@
 
 ## Notes
 
-- UI cutover notes: `/tmp/yang-alert-task-workflow/ui-cutover-notes.md`.
-- Combined tickets 01–04: 44 tests pass; Vue/TypeScript check passes.
+- Integration branch: `feat/alert-task-workflow`.
+- All five tickets and the review follow-up are merged; final code integration: `2837f70`.
+- Verification: admin tests 58/58, dashboard tests 4/4, admin build/typecheck and touched-file lint pass. Chromium checked desktop/mobile, role switching, task review, and protected routes; frontend detector returned no findings.
 
 ## Context pointers
 
-- Spec: `/home/luc078500/projects/yang/.scratch/alert-task-workflow/spec.md`
-- Tickets: `/home/luc078500/projects/yang/.scratch/alert-task-workflow/issues/`
-- Implement instructions: `/home/luc078500/.pi/agent/skills/implement-spec/SKILL.md`
-- TDD instructions: `/home/luc078500/.pi/agent/skills/tdd/SKILL.md`
-- Project glossary (canonical working tree only): `/home/luc078500/projects/yang/GLOSSARY.md`
-- ADR (canonical working tree only): `/home/luc078500/projects/yang/docs/adr/0001-separate-alerts-from-tasks.md`
+- Spec: [spec.md](spec.md)
+- Tickets: [issues/](issues/)
 - Business workflow seam: `admin/src/business/workflow.ts`
+- Validation: `admin/src/business/workflow-validation.ts`
 - Repository seam: `admin/src/business/repository.ts`
-- Model/seed: `admin/src/business/model.ts`, `admin/src/business/seed.ts`
-- Current demo UI: `admin/src/views/business/`
-- Storage key: `yangguang-mumiao:admin:v1` (to be versioned on workflow cutover)
-- 03: [task changes](issues/03-task-changes-and-follow-up.md), merge `b209500`; reassignment, extensions, cancellation, configurable reminders, follow-up and related-task operations.
-- 04: [alert merge/reassessment](issues/04-alert-merge-split-and-reassessment.md), merge `4051989`; retained source/evaluation/merge histories, per-task split/cancellation decisions and upstream source-change notices.
+- UI: `admin/src/views/workflow/`
+- Canonical vocabulary: `GLOSSARY.md`; domain decision: `docs/adr/0001-separate-alerts-from-tasks.md`
+- Storage key: `yangguang-mumiao:admin:v2`; old virtual/demo data is not migrated.
+- Temporary UI implementation notes: `/tmp/yang-alert-task-workflow/ui-cutover-notes.md`
+- Browser verification artifacts: `/tmp/yang-alert-task-workflow/browser/`
 
 ## Frontier
 
-- 01, 02, 03, 04: resolved at the business seam.
-- 05: claimed; worktree `/tmp/yang-alert-task-05`, branch `feat/alert-task-05`, base `4051989`.
+All tickets resolved; no open or claimed tickets remain.
 
 ## Decisions so far
 
-- 01 (resolved, merge `d43834b`): The workflow seam lives in `admin/src/business/workflow.ts` with `Database.workflow` optional alongside legacy rows. Alerts carry source department/record, identity verification history, evaluations (at most one initially), and risk corrections. Tasks start in `待分派`; creation/evaluation is platform-admin only. Tests at `admin/tests/workflow.spec.ts` cover the accepted seam and repository validation.
-
-- 02 (resolved, merge `ab014f7`, branch `feat/alert-task-02` commit `3c4a5e2`): Task lifecycle now covers 待分派 -> 办理中 -> 待审核 -> 已办结/退回办理中. Key API in `workflow.ts`: `assignTask(taskId, { assigneeId, reason }, now)`, `submitResponse(taskId, { explanation, result, reason }, now)`, `reviewTask(taskId, { decision, comment }, now)`, `getTask(taskId)`. Task model fields: `assigneeId`, `responses` (`TaskResponse` with optional `review`), `history` (append-only `TaskHistoryRecord`), plus `WorkflowState.staff` (demo identities via `demoStaff`/`initialStaff`) and `WorkflowState.notifications` (`WorkflowNotification` with real staff `recipientIds`). Unit-admin absence is derived from `state.staff` (县妇联/团县委 intentionally have no unit_admin). `validateWorkflow` validates new task/staff/notification fields while keeping legacy-shaped ticket 01 fixtures valid. Tests: `admin/tests/task-workflow.spec.ts`; full admin suite 20/20 passing.
+- [01: verification/evaluation](issues/01-alert-verification-evaluation-task-creation.md), merge `d43834b`: provenance, identity verification and reopening, evaluation history, independent task creation, risk correction, persistence validation.
+- [02: assignment/feedback/review](issues/02-task-assignment-feedback-review.md), merge `ab014f7`: directory-backed roles and unit-admin absence, responsible-person assignment, repeated response/review cycles, handling history and recipient-specific notifications.
+- [03: task changes/follow-up](issues/03-task-changes-and-follow-up.md), merge `b209500`: reassignment, platform unit changes, extension and cancellation decisions, configurable reminders, completed-task follow-up and related tasks.
+- [04: merge/split/reassessment](issues/04-alert-merge-split-and-reassessment.md), merge `4051989`: retained original sources and evaluations, merge reversal with explicit task ownership, per-task reassessment cancellation decisions, additional tasks and upstream source-change notices.
+- [05: role access/cutover](issues/05-role-access-and-new-workflow-cutover.md), merge `38a117f`: alert/task workspaces, demo identity switch, role-scoped routes and projections, v2 demo seed, retirement of direct alert handling.
+- Review follow-up `28aad2a`, merged as `2837f70`: pending-assignment reminders, notifications to all cancellation participants, source reassessment flags, restricted unrelated record access, sanitized task reads, extracted validation/shared helpers and bounded mobile identity menu. Business workflow remains the public test seam; local repository remains the persistence seam.
+- The spec's independent evaluation and task states remain unchanged by task completion/cancellation. Additional tasks after a no-task evaluation retain the prior evaluation with a visible subsequent-task explanation.
