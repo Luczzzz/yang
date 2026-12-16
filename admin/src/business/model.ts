@@ -17,6 +17,7 @@ export const units = [
   '团县委'
 ]
 export const levels = ['高风险', '中风险', '低风险'] as const
+export type RiskLevel = (typeof levels)[number]
 export const stages = ['待处置', '处置中', '已办结'] as const
 export const careStates = ['重点关注', '跟进中', '在册管控', '已化解'] as const
 export const methods = ['上门入户', '电话回访', '视频连线'] as const
@@ -134,7 +135,11 @@ export function status(row: Entry) {
   }
 }
 
-export type Database = { next: number; rows: Entry[] }
+export type Database = {
+  next: number
+  rows: Entry[]
+  workflow?: import('./workflow').WorkflowState
+}
 export function validate(row: Entry, db: Database, previous?: Entry) {
   if (!categories.includes(row.category)) throw Error('请选择业务维度')
   if ('unit' in row && !row.unit.trim()) throw Error('请选择单位')
