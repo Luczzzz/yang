@@ -2,36 +2,47 @@
 import Metric from './Metric.vue'
 import Corners from './Corners.vue'
 import { computed, defineAsyncComponent } from 'vue'
-import { DIMS } from '../data/alerts.js'
 import MiniStat from './MiniStat.vue'
 import WarningCard from './WarningCard.vue'
 import PanelHeading from './PanelHeading.vue'
 const LineChart = defineAsyncComponent(() => import('./LineChart.vue'))
 const dim = defineModel({ type: String, required: true })
-const pane = computed(() => (dim.value === 'all' ? 'sex' : dim.value))
-function toggle(key) {
-  dim.value = dim.value === key ? 'all' : key
-}
+const pane = computed(() => (dim.value === 'all' ? 'overview' : dim.value))
 </script>
 <template>
   <section class="side-area">
-    <div class="side-tabs" id="sideTabs">
-      <i
-        v-for="(item, key) in DIMS"
-        :key="key"
-        class="st"
-        :data-d="key"
-        :class="{ on: dim === key }"
-        role="button"
-        tabindex="0"
-        :aria-pressed="dim === key"
-        @click="toggle(key)"
-        @keydown.enter="toggle(key)"
-        @keydown.space.prevent="toggle(key)"
-        ><svg class="ct-ic"><use :href="'#' + item.icon" /></svg><span class="ct-tx">{{ item.n }}</span></i
-      >
-    </div>
     <div class="side-body">
+      <section class="business-column side-pane overview-pane" :class="{ on: pane === 'overview' }">
+        <Corners />
+        <div class="overview-head">
+          <div>
+            <span class="overview-title">风险专题总览</span>
+            <span class="overview-caption">重点关注人员分布</span>
+          </div>
+          <svg class="ic"><use href="#i-chart" /></svg>
+        </div>
+        <div class="overview-list">
+          <div class="overview-row sex">
+            <span class="overview-dot"></span>
+            <span class="overview-name">防性侵</span>
+            <span class="overview-note">重点关注</span>
+            <Metric as="span" class="overview-value" path="preventionSexual.total" />
+          </div>
+          <div class="overview-row sui">
+            <span class="overview-dot"></span>
+            <span class="overview-name">防自杀</span>
+            <span class="overview-note">重点关注</span>
+            <Metric as="span" class="overview-value" path="suicide.total" />
+          </div>
+          <div class="overview-row crime">
+            <span class="overview-dot"></span>
+            <span class="overview-name">防犯罪</span>
+            <span class="overview-note">重点关注</span>
+            <Metric as="span" class="overview-value" path="crime.total" />
+          </div>
+          <div class="overview-footer">选择顶部专题，查看对应指标与预警动态</div>
+        </div>
+      </section>
       <!-- 防性侵 -->
       <section class="business-column side-pane" :class="{ on: pane === 'sex' }" data-d="sex">
         <Corners />

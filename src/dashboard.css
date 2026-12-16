@@ -235,15 +235,57 @@ body {
   flex: none;
 }
 
-/* ================= 基础信息区 ================= */
+/* ================= 顶部专题导航与动态指标 ================= */
 .basic {
   flex: none;
   height: 132px;
-  margin-top: 6px;
+  margin-top: 8px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  grid-template-columns: 570px minmax(0, 1fr);
+  gap: 14px;
 }
+.scope-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  min-width: 0;
+}
+.scope-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 4px;
+  color: #9fc6e6;
+  background: linear-gradient(180deg, rgba(10, 36, 66, 0.9), rgba(5, 23, 43, 0.82));
+  border: 1px solid rgba(64, 123, 177, 0.3);
+  border-radius: 7px;
+  font: 600 15px var(--font);
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: color 180ms ease, border-color 180ms ease, background 180ms ease, transform 180ms ease;
+}
+.scope-tab .ic {
+  width: 24px;
+  height: 24px;
+  color: var(--scope-color);
+  opacity: 0.8;
+}
+.scope-tab:hover {
+  color: #eaf7ff;
+  border-color: color-mix(in srgb, var(--scope-color) 65%, transparent);
+  transform: translateY(-1px);
+}
+.scope-tab.on {
+  color: #fff;
+  border-color: color-mix(in srgb, var(--scope-color) 75%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--scope-color) 18%, #0a2442), rgba(5, 23, 43, 0.94));
+  box-shadow: inset 0 0 18px color-mix(in srgb, var(--scope-color) 12%, transparent), 0 0 12px color-mix(in srgb, var(--scope-color) 18%, transparent);
+}
+.scope-tab.on .ic { opacity: 1; filter: drop-shadow(0 0 7px var(--scope-color)); }
 .basic-panel {
   background: var(--panel-bg);
   border: 1px solid var(--bd);
@@ -252,8 +294,69 @@ body {
     inset 0 0 20px rgba(24, 144, 255, 0.08),
     0 0 8px rgba(24, 144, 255, 0.12);
   display: flex;
-  align-items: stretch;
-  padding: 8px 10px;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 18px;
+  min-width: 0;
+}
+.scope-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  min-width: 142px;
+  color: #eaf7ff;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: 0.5px;
+}
+.scope-mark {
+  width: 8px;
+  height: 30px;
+  border-radius: 5px;
+  box-shadow: 0 0 12px color-mix(in srgb, currentColor 50%, transparent);
+}
+.scope-caption {
+  align-self: flex-end;
+  margin: 0 0 2px -3px;
+  color: #7299bb;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.scope-metrics {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+}
+.scope-metric {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.scope-metric + .scope-metric { border-left: 1px solid rgba(24, 144, 255, 0.22); }
+.scope-label {
+  overflow: hidden;
+  max-width: 100%;
+  color: #8fb6d9;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scope-value {
+  font-family: var(--num);
+  font-size: 31px;
+  font-weight: 700;
+  line-height: 1;
+  color: #7bdcff;
+  text-shadow: 0 0 12px rgba(60, 180, 255, 0.34);
 }
 .bg-group {
   flex: 1;
@@ -344,7 +447,7 @@ body {
   -webkit-text-fill-color: transparent;
 }
 
-/* ================= 主区：左地图 + 右业务 Tab ================= */
+/* ================= 主区：预警左列 + 中央地图 + 专题数据 ================= */
 .workspace {
   flex: 1;
   min-height: 0;
@@ -358,14 +461,6 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 0;
-}
-.side-tabs {
-  flex: none;
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  height: 48px;
-  margin-bottom: 8px;
 }
 .st {
   flex: 1;
@@ -429,6 +524,43 @@ body {
 .business-column.side-pane.on {
   display: flex;
 }
+.business-column.overview-pane {
+  padding: 18px 17px;
+  gap: 18px;
+  background: linear-gradient(160deg, rgba(10, 38, 70, 0.92), rgba(4, 21, 40, 0.94));
+}
+.overview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 17px;
+  border-bottom: 1px solid rgba(24, 144, 255, 0.2);
+}
+.overview-head > div { display: flex; flex-direction: column; gap: 6px; }
+.overview-title { color: #eaf7ff; font-size: 20px; font-weight: 650; letter-spacing: 1px; }
+.overview-caption { color: #8fb6d9; font-size: 12px; letter-spacing: 0.5px; }
+.overview-head > .ic { width: 25px; height: 25px; color: #5cd5ff; }
+.overview-list { display: flex; flex-direction: column; gap: 14px; }
+.overview-row {
+  --overview-color: #5cd5ff;
+  display: grid;
+  grid-template-columns: 10px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 74px;
+  padding: 0 12px;
+  background: rgba(9, 36, 66, 0.78);
+  border: 1px solid rgba(74, 128, 176, 0.26);
+  border-radius: 6px;
+}
+.overview-row.sex { --overview-color: #b47cff; }
+.overview-row.sui { --overview-color: #ff6b8a; }
+.overview-row.crime { --overview-color: #ffc53d; }
+.overview-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--overview-color); box-shadow: 0 0 10px var(--overview-color); }
+.overview-name { color: #d8edfb; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.overview-note { color: #7698b5; font-size: 11px; white-space: nowrap; }
+.overview-value { color: var(--overview-color); font: 700 25px/1 var(--num); text-shadow: 0 0 12px color-mix(in srgb, var(--overview-color) 35%, transparent); }
+.overview-footer { margin-top: 4px; color: #7f9fba; font-size: 12px; letter-spacing: 0.3px; }
 
 /* 面板头 */
 .p-hd {
@@ -813,7 +945,7 @@ body {
   color: var(--t-num);
   text-shadow: 0 0 9px rgba(56, 200, 255, 0.4);
 }
-/* ================= 预警实时地图（左侧地图区） ================= */
+/* ================= 中央地图与左侧预警流水 ================= */
 .map-area {
   flex: 1;
   min-width: 0;
@@ -829,7 +961,7 @@ body {
 /* 高德卫星影像底图 + 路网注记（深色化处理，避免与暗色大屏冲突） */
 #leafMap {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 416px;
   z-index: 1;
   background: #04121f;
 }
@@ -848,7 +980,7 @@ body {
 /* 暗色氛围遮罩：中心保留影像细节，四周压暗并与大屏蓝色调统一 */
 .map-tint {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 416px;
   z-index: 2;
   pointer-events: none;
   background: radial-gradient(
@@ -990,7 +1122,7 @@ body {
 /* 地图缩放 + 数据来源 */
 .map-zoom {
   position: absolute;
-  right: 446px;
+  right: 12px;
   bottom: 14px;
   z-index: 7;
   display: flex;
@@ -1016,7 +1148,7 @@ body {
 }
 .map-src {
   position: absolute;
-  left: 12px;
+  left: 428px;
   bottom: 8px;
   z-index: 5;
   font-size: 10px;
@@ -1026,7 +1158,7 @@ body {
 }
 .map-ovl {
   position: absolute;
-  left: 0;
+  left: 416px;
   right: 0;
   top: 0;
   height: 30px;
@@ -1096,7 +1228,7 @@ body {
 }
 #mapToast {
   position: absolute;
-  right: 446px;
+  right: 12px;
   top: 46px;
   z-index: 8;
   display: flex;
@@ -1171,13 +1303,13 @@ body {
   margin-top: 3px;
   letter-spacing: 0.5px;
 }
-/* 地图上的实时预警流水浮层（置于地图右侧） */
+/* 实时预警流水与地图并列，方便一边扫读一边定位 */
 .feed-wrap {
   position: absolute;
-  right: 12px;
-  top: 46px;
-  bottom: 12px;
-  width: 424px;
+  left: 10px;
+  top: 42px;
+  bottom: 10px;
+  width: 382px;
   z-index: 6;
   display: flex;
   flex-direction: column;
@@ -1702,5 +1834,9 @@ body {
 [role='button']:focus-visible,
 button:focus-visible {
   outline: 2px solid #5cd5ff;
-  outline-offset: 1px;
+  outline-offset: 2px;
+}
+
+.scope-tab:focus-visible {
+  outline-color: var(--scope-color);
 }

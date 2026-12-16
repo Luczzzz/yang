@@ -66,7 +66,7 @@ onBeforeUnmount(() => {
     <div id="dashboard">
       <div style="display: contents" :inert="!!dialog">
         <ScreenHeader :time="clock" />
-        <SummaryStats />
+        <SummaryStats v-model="dim" />
         <main class="workspace">
           <AlertMap
             v-model="dim"

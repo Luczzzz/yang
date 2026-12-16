@@ -71,7 +71,7 @@ onBeforeUnmount(() => {
         >
       </span>
     </div>
-    <div class="feed-wrap" id="feedPanel">
+    <div class="feed-wrap" id="feedPanel" :class="`feed-${dim}`">
       <div class="feed-hd">
         <i class="live"></i><span class="tt">实时预警流水</span>
         <span
