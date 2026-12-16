@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import * as model from '../src/business/model'
 import { seed } from '../src/business/seed'
-import {
-  alertTypes,
-  handleAlert,
-  localTime,
-  save,
-  toggleOrDelete,
-  validate
-} from '../src/business/model'
+import { alertTypes, localTime, save, toggleOrDelete, validate } from '../src/business/model'
 import type { Database, Entry, Person } from '../src/business/model'
 import { repository } from '../src/business/repository'
+import { workflow } from '../src/business/workflow'
+import type { Actor } from '../src/business/workflow'
+
+const admin: Actor = { id: 'admin-1', name: '平台管理员', role: 'platform_admin' }
 
 function memory() {
   const values = new Map<string, string>()
   return {
+    values,
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => values.set(key, value)
   }
@@ -29,41 +28,116 @@ function person(db: Database) {
   )!
 }
 
-test('seed supplies linked local demo data across all workspaces', () => {
+test('seed supplies linked person/activity/visit data and representative new workflow states', () => {
   const db = seed(1_800_000_000_000)
-  for (const kind of ['alert', 'person', 'activity', 'visit']) {
+  for (const kind of ['person', 'activity', 'visit']) {
     assert.ok(db.rows.some((row) => row.kind === kind))
   }
-  assert.ok(db.rows.some((row) => row.kind === 'alert' && row.stage === '待处置'))
-  assert.ok(db.rows.some((row) => row.kind === 'alert' && row.stage === '处置中'))
-  assert.ok(db.rows.some((row) => row.kind === 'alert' && row.stage === '已办结'))
-  assert.ok(db.rows.some((row) => row.kind === 'alert' && row.logs.length > 0))
+  assert.ok(!db.rows.some((row: any) => row.kind === 'alert'))
   assert.ok(db.rows.some((row) => row.kind === 'visit' && row.personId === person(db).id))
-  assert.equal(db.rows.length, 63)
+  assert.equal(db.rows.length, 44)
+  const alerts = db.workflow!.alerts
+  const tasks = db.workflow!.tasks
+  assert.ok(alerts.length >= 10)
+  assert.ok(alerts.some((alert) => alert.identityStatus === '待核实'))
+  assert.ok(alerts.some((alert) => alert.identityStatus === '身份无法确认'))
+  assert.ok(
+    alerts.some((alert) => alert.identityStatus === '待评估' && alert.evaluations.length === 0)
+  )
+  assert.ok(
+    alerts.some((alert) => alert.evaluations.some((item) => item.outcome === '无需形成任务'))
+  )
+  assert.ok(alerts.some((alert) => alert.evaluations.some((item) => item.outcome === '形成任务')))
+  assert.ok(alerts.some((alert) => (alert.mergedAlertIds?.length ?? 0) > 0))
+  assert.ok(alerts.some((alert) => alert.mergeHistory?.some((item) => item.action === '撤销合并')))
+  assert.ok(alerts.some((alert) => alert.sourceChanges?.some((item) => item.decision)))
+  assert.ok(alerts.some((alert) => alert.corrections.length > 0))
+  assert.ok(
+    alerts.some(
+      (alert) =>
+        alert.identityStatus === '待核实' &&
+        alert.verificationHistory.some((item) => item.action === '重新打开核实')
+    )
+  )
+  for (const state of ['待分派', '办理中', '待审核', '已办结', '已撤销'] as const) {
+    assert.ok(
+      tasks.some((task) => task.state === state),
+      `缺少任务状态：${state}`
+    )
+  }
+  assert.ok(tasks.some((task) => task.followUps.length > 0))
+  assert.ok(tasks.some((task) => task.responses.some((item) => item.review?.decision === '退回')))
+  assert.ok(
+    tasks.some((task) =>
+      task.requests.some((item) => item.type === '延期' && item.status === '待处理')
+    )
+  )
+  assert.ok(
+    tasks.some((task) =>
+      task.requests.some((item) => item.type === '延期' && item.status === '已批准')
+    )
+  )
+  assert.ok(tasks.some((task) => task.relatedTaskId))
+  const staff = db.workflow!.staff!
+  assert.ok(!staff.some((item) => item.role === 'unit_admin' && item.unit === '县妇联'))
+  assert.ok(!staff.some((item) => item.role === 'unit_admin' && item.unit === '团县委'))
+  assert.ok(tasks.some((task) => task.unit === '县妇联' && task.state === '待分派'))
+  assert.ok(tasks.some((task) => task.unit === '团县委' && task.state === '待分派'))
+  assert.ok((db.workflow!.notifications?.length ?? 0) > 0)
+  assert.ok(
+    tasks
+      .filter((task) => task.alertId)
+      .every((task) => alerts.some((alert) => alert.id === task.alertId))
+  )
 })
 
 test('overlapping warning names remain distinct by business dimension', () => {
+  assert.ok(alertTypes['防性侵'].includes('频繁出入娱乐场所'))
+  assert.ok(alertTypes['防犯罪'].includes('频繁出入娱乐场所'))
   const db = seed()
-  const sameName = db.rows.filter((row) => row.kind === 'alert' && row.type === '频繁出入娱乐场所')
-  assert.deepEqual(new Set(sameName.map((row) => row.category)), new Set(['防性侵', '防犯罪']))
-  assert.ok(sameName.some((row) => alertTypes[row.category].includes(row.type)))
+  const sources = new Set<string>()
+  for (const alert of db.workflow!.alerts) {
+    const key = `${alert.source.department}\u0000${alert.source.recordId}`
+    assert.ok(!sources.has(key))
+    sources.add(key)
+  }
 })
 
-test('alert handling records progress and closes at the final transition', () => {
+test('legacy direct alert handling path is removed from model and storage', () => {
+  assert.equal('handleAlert' in model, false)
+  assert.equal('stages' in model, false)
   const db = seed()
-  const row = db.rows.find((item) => item.kind === 'alert' && item.stage === '待处置')!
-  assert.throws(() => handleAlert(db, row.id, '县公安局', ' ', true), /填写处置说明/)
-  handleAlert(db, row.id, '县教育局', '已经接收并联系学校。', true)
-  assert.equal(row.kind, 'alert')
-  if (row.kind !== 'alert') return
-  assert.equal(row.stage, '处置中')
-  assert.equal(row.logs.at(-1)?.unit, '县教育局')
-  assert.equal(row.logs.at(-1)?.note, '已经接收并联系学校。')
-  handleAlert(db, row.id, '县妇联', '已完成人员关怀和结果反馈。', true)
-  assert.equal(row.stage, '已办结')
-  const logCount = row.logs.length
-  assert.throws(() => handleAlert(db, row.id, '县公安局', '不可继续处置', false), /无法继续处置/)
-  assert.equal(row.logs.length, logCount)
+  const legacy = {
+    kind: 'alert',
+    id: 'YJ-1',
+    updatedAt: localTime(),
+    category: '防性侵',
+    personId: person(db).id,
+    type: '旅馆混住登记',
+    level: '低风险',
+    time: localTime(),
+    place: '演示地点',
+    unit: '县公安局',
+    stage: '待处置',
+    logs: []
+  } as unknown as Entry
+  assert.throws(() => validate(legacy, db), /不支持的记录类型/)
+  assert.throws(() => toggleOrDelete(db, 'YJ-1'), /只能删除活动或走访记录/)
+
+  const storage = memory()
+  storage.setItem('yangguang-mumiao:admin:v1', JSON.stringify({ next: 1, rows: [legacy] }))
+  const repo = repository(storage)
+  const loaded = repo.load()
+  assert.ok(loaded.rows.length > 0)
+  assert.ok(loaded.rows.every((row) => row.kind !== 'alert'))
+  assert.ok(loaded.workflow!.alerts.length > 0)
+  const key = [...storage.values.keys()].find((item) => item.includes('admin:v2'))
+  assert.ok(key)
+  assert.ok([...storage.values.keys()].includes('yangguang-mumiao:admin:v2'))
+  const tampered = JSON.parse(storage.getItem(key!)!)
+  tampered.rows.push(legacy)
+  storage.setItem(key!, JSON.stringify(tampered))
+  assert.throws(() => repository(storage).load(), /仅支持人员档案、宣教活动和走访记录/)
 })
 
 test('inactive people remain linked to history but cannot be assigned to new records', () => {
@@ -89,22 +163,19 @@ test('inactive people remain linked to history but cannot be assigned to new rec
   const edit = { ...subject, name: '历史档案仍可维护' }
   save(db, edit)
   assert.equal(db.rows.find((row) => row.id === subject.id)?.kind, 'person')
-  const fresh = person(db)
-  const newAlert: Entry = {
-    kind: 'alert',
-    id: '',
-    updatedAt: localTime(),
-    category: fresh.category,
-    personId: subject.id,
-    type: '旅馆混住登记',
-    level: '低风险',
-    time: localTime(),
-    place: '演示地点',
-    unit: '县公安局',
-    stage: '待处置',
-    logs: []
-  }
-  assert.throws(() => validate(newAlert, db), /启用中的人员/)
+  assert.throws(
+    () =>
+      workflow(db, admin).registerAlert(
+        {
+          source: { department: '县公安局', recordId: 'SR-INACTIVE' },
+          category: '防犯罪',
+          level: '低风险',
+          personId: subject.id
+        },
+        '2026-12-16 09:00'
+      ),
+    /启用中的人员/
+  )
   assert.equal(previous.id, subject.id)
 })
 
@@ -118,13 +189,19 @@ test('activity and visit can be deleted while people are only deactivated', () =
   toggleOrDelete(db, subject.id)
   assert.ok(!db.rows.some((row) => row.id === activity.id || row.id === visit.id))
   assert.equal(db.rows.find((row) => row.id === subject.id)?.kind, 'person')
-  assert.throws(() => toggleOrDelete(db, db.rows.find((row) => row.kind === 'alert')!.id))
+  assert.equal(
+    db.rows.find((row) => row.id === subject.id)?.kind === 'person' &&
+      (db.rows.find((row) => row.id === subject.id) as Person).active,
+    false
+  )
 })
 
 test('repository persists edits, rejects stale tabs, and restores a fresh seed', () => {
   const storage = memory()
   const first = repository(storage)
   const db = first.load()
+  const seededRows = db.rows.length
+  const seededAlerts = db.workflow!.alerts.length
   const subject = person(db)
   const update = { ...subject, care: '已化解' as const }
   const saved = first.change((current) => {
@@ -143,6 +220,8 @@ test('repository persists edits, rejects stale tabs, and restores a fresh seed',
   })
   assert.throws(() => second.change(() => {}), /本地数据已变化/)
   const restored = first.reset()
-  assert.equal(restored.rows.length, 63)
+  assert.equal(restored.rows.length, seededRows)
+  assert.equal(restored.workflow?.alerts.length, seededAlerts)
   assert.equal(restored.rows.find((row) => row.id === subject.id)?.kind, 'person')
+  assert.equal((restored.rows.find((row) => row.id === subject.id) as Person).care, subject.care)
 })

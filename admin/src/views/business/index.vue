@@ -1,18 +1,7 @@
 <script setup lang="ts">
   import { Plus, Search, RefreshLeft } from '@element-plus/icons-vue'
   import { useBusiness } from '@/business/store'
-  import {
-    categories,
-    deadline,
-    draft,
-    labels,
-    levels,
-    localTime,
-    outcomes,
-    stages,
-    status,
-    toggleOrDelete
-  } from '@/business/model'
+  import { categories, draft, labels, outcomes, status, toggleOrDelete } from '@/business/model'
   import type { Entry, Kind } from '@/business/model'
   import RecordDrawer from './RecordDrawer.vue'
 
@@ -20,17 +9,14 @@
   const store = useBusiness()
   const { width } = useWindowSize()
   const mobile = computed(() => width.value < 720)
-  const now = useNow({ interval: 30000 })
   const page = ref(1)
   const size = ref(10)
   const query = ref(''),
     category = ref(''),
-    filter = ref(''),
-    level = ref('')
-  const drawer = ref<{ row: Entry; mode: 'detail' | 'edit' | 'handle' }>()
-  const title = computed(() => (props.kind === 'alert' ? '预警处置' : labels[props.kind]))
+    filter = ref('')
+  const drawer = ref<{ row: Entry; mode: 'detail' | 'edit' }>()
+  const title = computed(() => labels[props.kind])
   const placeholder = {
-    alert: '搜索编号、姓名、类型、单位或地点',
     person: '搜索姓名、户籍地、管控状态或单位',
     visit: '搜索走访对象、走访人、方式或日期',
     activity: '搜索活动名称、地点、单位或日期'
@@ -41,7 +27,6 @@
   const matches = computed(() =>
     rows.value.filter((row) => {
       if (category.value && row.category !== category.value) return false
-      if (level.value && row.kind === 'alert' && row.level !== level.value) return false
       const fields = [
         nameOf(row),
         ...Object.values(row).filter((value) => typeof value === 'string')
@@ -50,9 +35,7 @@
     })
   )
   const tabs = computed(() => {
-    const choices = { alert: stages, person: ['启用', '停用'], visit: outcomes, activity: [] }[
-      props.kind
-    ]
+    const choices = { person: ['启用', '停用'], visit: outcomes, activity: [] }[props.kind]
     return ['', ...choices].map((value) => ({
       value,
       count: matches.value.filter((r) => !value || status(r) === value).length
@@ -67,24 +50,19 @@
       return `共 ${items.length} 场，覆盖 ${items.reduce((n, r) => n + (r.kind === 'activity' ? r.count : 0), 0).toLocaleString()} 人次`
     if (props.kind === 'person')
       return `重点关注 ${items.filter((r) => r.kind === 'person' && r.active && r.care === '重点关注').length} 人（启用中）`
-    if (props.kind === 'visit')
-      return `走访 ${new Set(items.map((r) => (r.kind === 'visit' ? r.personId : ''))).size} 人，共 ${items.length} 次`
-    return `未办结 ${items.filter((r) => r.kind === 'alert' && r.stage !== '已办结').length} 条，其中 ${items.filter(overdue).length} 条超时`
+    return `走访 ${new Set(items.map((r) => (r.kind === 'visit' ? r.personId : ''))).size} 人，共 ${items.length} 次`
   })
-  function overdue(r: Entry) {
-    return r.kind === 'alert' && r.stage !== '已办结' && deadline(r) < now.value.getTime()
-  }
   const pageRows = computed(() =>
     filtered.value.slice((page.value - 1) * size.value, page.value * size.value)
   )
-  watch([category, level, filter, query, size], () => (page.value = 1))
+  watch([category, filter, query, size], () => (page.value = 1))
   watch(
     filtered,
     (items) =>
       (page.value = Math.min(page.value, Math.max(1, Math.ceil(items.length / size.value))))
   )
   function reset() {
-    query.value = category.value = level.value = filter.value = ''
+    query.value = category.value = filter.value = ''
     page.value = 1
   }
   watch(
@@ -94,7 +72,7 @@
       reset()
     }
   )
-  function open(row: Entry, mode: 'detail' | 'edit' | 'handle') {
+  function open(row: Entry, mode: 'detail' | 'edit') {
     drawer.value = { row, mode }
   }
   function action(row: Entry) {
@@ -104,7 +82,7 @@
     const message =
       row.kind === 'person'
         ? row.active
-          ? '停用后保留已有记录，新预警和走访将无法选择该人员。'
+          ? '停用后保留已有记录，新走访将无法选择该人员。'
           : '启用后可以再次关联该人员。'
         : '删除后无法撤销。'
     const yes = await ElMessageBox.confirm(
@@ -130,7 +108,7 @@
     >
     <ElAlert
       v-if="store.failure"
-      title="无法读取本地演示数据。请检查浏览器存储权限，或从管理员菜单恢复初始演示数据。"
+      title="无法读取本地演示数据。请检查浏览器存储权限，或从身份菜单恢复初始演示数据。"
       type="error"
       :closable="false"
     />
@@ -145,14 +123,6 @@
         />
         <ElSelect v-model="category" placeholder="全部业务维度" aria-label="业务维度" clearable
           ><ElOption v-for="c in categories" :key="c" :value="c"
-        /></ElSelect>
-        <ElSelect
-          v-if="kind === 'alert'"
-          v-model="level"
-          placeholder="全部风险等级"
-          aria-label="风险等级"
-          clearable
-          ><ElOption v-for="l in levels" :key="l" :value="l"
         /></ElSelect>
         <ElButton :icon="RefreshLeft" @click="reset">重置</ElButton>
       </div>
@@ -186,18 +156,8 @@
         @pagination:current-change="page = $event"
         @pagination:size-change="size = $event"
       >
-        <ElTableColumn v-if="kind === 'alert'" label="预警类型 / 编号" min-width="178"
-          ><template #default="{ row }"
-            ><button class="item-title" @click="open(row, 'detail')">{{ row.type }}</button
-            ><small>{{ row.id }} · {{ row.category }}</small></template
-          ></ElTableColumn
-        >
         <ElTableColumn
-          :label="
-            { alert: '涉及对象', person: '姓名 / 编号', activity: '活动名称', visit: '走访对象' }[
-              kind
-            ]
-          "
+          :label="{ person: '姓名 / 编号', activity: '活动名称', visit: '走访对象' }[kind]"
           :min-width="kind === 'activity' ? 180 : 102"
           show-overflow-tooltip
           ><template #default="{ row }"
@@ -205,21 +165,7 @@
             ><small v-if="kind === 'person'">{{ row.id }}</small></template
           ></ElTableColumn
         >
-        <ElTableColumn v-if="kind !== 'alert'" prop="category" label="业务维度" min-width="100" />
-        <template v-if="kind === 'alert'">
-          <ElTableColumn label="风险等级" min-width="100"
-            ><template #default="{ row }"
-              ><span class="risk" :class="'level' + levels.indexOf(row.level)">{{
-                row.level
-              }}</span></template
-            ></ElTableColumn
-          >
-          <ElTableColumn label="触发时间 / 地点" min-width="160" show-overflow-tooltip
-            ><template #default="{ row }"
-              >{{ row.time }}<small>{{ row.place }}</small></template
-            ></ElTableColumn
-          >
-        </template>
+        <ElTableColumn prop="category" label="业务维度" min-width="100" />
         <template v-if="kind === 'person'">
           <ElTableColumn prop="sex" label="性别" width="70" /><ElTableColumn
             prop="age"
@@ -261,42 +207,27 @@
         />
         <ElTableColumn
           v-if="kind !== 'activity'"
-          :label="kind === 'visit' ? '走访情况' : kind === 'alert' ? '处置状态' : '档案状态'"
+          :label="kind === 'visit' ? '走访情况' : '档案状态'"
           min-width="106"
           ><template #default="{ row }"
             ><ElTag
               :type="
-                ['已办结', '启用', '情况正常'].includes(status(row))
+                ['启用', '情况正常'].includes(status(row))
                   ? 'success'
                   : status(row) === '停用'
                     ? 'info'
-                    : status(row) === '处置中'
-                      ? 'primary'
-                      : 'warning'
+                    : 'warning'
               "
               effect="light"
               >{{ status(row) }}</ElTag
-            ><small v-if="overdue(row)" class="late">已超时</small></template
+            ></template
           ></ElTableColumn
         >
-        <ElTableColumn v-if="kind === 'alert'" label="处置截止" min-width="126"
-          ><template #default="{ row }">{{
-            row.stage === '已办结' ? '已办结' : localTime(deadline(row)).slice(5)
-          }}</template></ElTableColumn
-        >
-        <ElTableColumn label="操作" :fixed="mobile ? false : 'right'" width="172" align="right"
+        <ElTableColumn label="操作" :fixed="mobile ? false : 'right'" width="140" align="right"
           ><template #default="{ row }">
             <ElButton link type="primary" @click="open(row, 'detail')">详情</ElButton
             ><ElButton link type="primary" @click="open(row, 'edit')">编辑</ElButton>
             <ElButton
-              v-if="kind === 'alert' && row.stage !== '已办结'"
-              link
-              type="primary"
-              @click="open(row, 'handle')"
-              >处置</ElButton
-            >
-            <ElButton
-              v-if="kind !== 'alert'"
               link
               :type="action(row) === '启用' ? 'primary' : 'danger'"
               @click="confirmAction(row)"
@@ -378,35 +309,11 @@
     font-weight: 600;
     margin-left: 3px;
   }
-  .risk {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-  }
-  .risk:before {
-    content: '';
-    width: 7px;
-    height: 7px;
-    background: var(--dot);
-    border-radius: 50%;
-  }
-  .level0 {
-    --dot: #db4545;
-  }
-  .level1 {
-    --dot: #e29b20;
-  }
-  .level2 {
-    --dot: #4786db;
-  }
   small {
     display: block;
     color: var(--el-text-color-regular);
     font-size: 12px;
     line-height: 19px;
-  }
-  .late {
-    color: var(--el-color-danger);
   }
   .ledger :deep(.art-table) {
     height: auto !important;
