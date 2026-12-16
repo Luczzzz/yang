@@ -105,6 +105,13 @@
     },
     { immediate: true }
   )
+  watch(
+    () => route.query.filter,
+    (value) => {
+      if (typeof value === 'string' && tabValues.includes(value)) filter.value = value
+    },
+    { immediate: true }
+  )
   function reset() {
     query.value = ''
     category.value = ''

@@ -14,6 +14,14 @@ type BusinessSection = {
 
 const sections: BusinessSection[] = [
   {
+    name: 'workbench',
+    path: '/workbench',
+    title: '工作台',
+    icon: 'HomeFilled',
+    roles: ['platform_admin', 'unit_admin', 'responsible'],
+    component: () => import('@/views/workbench/index.vue')
+  },
+  {
     name: 'alerts',
     path: '/alerts',
     title: '预警评估',
@@ -68,8 +76,8 @@ export function menusForRole(role: Role) {
   return businessMenus.filter((menu) => menu.meta.roles.includes(role))
 }
 
-export function roleHomePath(role: Role) {
-  return role === 'platform_admin' ? '/alerts' : '/tasks'
+export function roleHomePath(_role: Role) {
+  return '/workbench'
 }
 
 export function canAccessPath(path: string, role: Role) {

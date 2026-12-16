@@ -739,21 +739,23 @@ test('来源数据更正处理决定保留审计且不自动改写预警结论�
 })
 
 test('人员档案、宣教活动与走访记录仅平台管理员可访问路由与菜单', () => {
+  assert.equal(roleHomePath('platform_admin'), '/workbench')
   const platformPaths = menusForRole('platform_admin').map((menu) => menu.path)
-  for (const path of ['/alerts', '/tasks', '/person', '/activity', '/visit']) {
+  for (const path of ['/workbench', '/alerts', '/tasks', '/person', '/activity', '/visit']) {
     assert.ok(platformPaths.includes(path))
     assert.equal(canAccessPath(path, 'platform_admin'), true)
   }
   for (const role of ['unit_admin', 'responsible'] as const) {
     assert.deepEqual(
       menusForRole(role).map((menu) => menu.path),
-      ['/tasks']
+      ['/workbench', '/tasks']
     )
     for (const path of ['/alerts', '/person', '/activity', '/visit']) {
       assert.equal(canAccessPath(path, role), false)
     }
+    assert.equal(canAccessPath('/workbench', role), true)
     assert.equal(canAccessPath('/tasks', role), true)
-    assert.equal(roleHomePath(role), '/tasks')
+    assert.equal(roleHomePath(role), '/workbench')
   }
 })
 

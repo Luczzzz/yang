@@ -85,6 +85,13 @@
     },
     { immediate: true }
   )
+  watch(
+    () => route.query.filter,
+    (value) => {
+      if (typeof value === 'string' && tabValues.includes(value)) filter.value = value
+    },
+    { immediate: true }
+  )
   function reset() {
     query.value = ''
     unitFilter.value = ''
@@ -93,7 +100,11 @@
   }
   function closeDrawer() {
     drawerId.value = undefined
-    if (route.query.task) router.replace({ path: '/tasks' })
+    if (route.query.task)
+      router.replace({
+        path: '/tasks',
+        query: filter.value ? { filter: filter.value } : {}
+      })
   }
   function openTask(taskId: string) {
     drawerId.value = taskId

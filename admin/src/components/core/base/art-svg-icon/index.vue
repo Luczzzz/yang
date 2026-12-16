@@ -8,9 +8,23 @@
 
 <script setup lang="ts">
   import { Icon } from '@iconify/vue'
-  import { Warning, User, Reading, DocumentChecked, Tickets } from '@element-plus/icons-vue'
+  import {
+    HomeFilled,
+    Warning,
+    User,
+    Reading,
+    DocumentChecked,
+    Tickets
+  } from '@element-plus/icons-vue'
   import type { Component } from 'vue'
-  const localIcons: Record<string, Component> = { Warning, User, Reading, DocumentChecked, Tickets }
+  const localIcons: Record<string, Component> = {
+    HomeFilled,
+    Warning,
+    User,
+    Reading,
+    DocumentChecked,
+    Tickets
+  }
 
   defineOptions({ name: 'ArtSvgIcon', inheritAttrs: false })
 

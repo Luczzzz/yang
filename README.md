@@ -12,8 +12,9 @@ corepack pnpm install --frozen-lockfile
 corepack pnpm dev
 ```
 
-打开 <http://localhost:3006/admin/>，无需登录。右上角身份菜单可在本地合成人员目录中切换演示身份：平台管理员默认进入「预警评估」，分管单位管理员和责任人默认进入「任务办理」；无权限的路由会自动跳转到职责范围内的首页。「可视化大屏」默认前往 `http://localhost:5173/`，需另行启动大屏；端口不同时可在 `admin/.env.development.local` 设置 `VITE_SCREEN_URL` 并重启后台。
+打开 <http://localhost:3006/admin/>，无需登录。所有身份默认进入「工作台」，无权限的路由会自动跳转到工作台。右上角身份菜单可在本地合成人员目录中切换演示身份。「可视化大屏」默认前往 `http://localhost:5173/`，需另行启动大屏；端口不同时可在 `admin/.env.development.local` 设置 `VITE_SCREEN_URL` 并重启后台。
 
+- 工作台（全部身份）：按当前身份展示待处理预警、任务状态统计、按逾期与截止时间排序的待办事项和近期通知；平台管理员还可查看业务概览，点击卡片或条目可跳转到对应页面或直接打开预警、任务详情。
 - 预警评估（仅平台管理员）：按来源部门、来源记录、涉及人员、业务维度、风险等级、核实状态和评估状态检索。登记来源记录后进入身份核实，可关联人员、标记身份无法确认或重新打开核实；评估结论为「无需形成任务」或「形成任务」，形成任务至少创建一项任务。支持更正风险类别/等级、合并未关联任务的预警、撤销合并并逐项拆分任务归属、重新评估并按任务决定是否撤销、补建任务以及记录并处理来源数据更正/撤回。预警详情分别展示评估结论与关联任务进度。
 - 任务办理（按角色范围）：平台管理员查看全部任务，分管单位管理员查看本单位任务，责任人查看指派给本人的任务；已办结任务对经手人员保留查看与追加跟进。任务从待分派进入办理中、待审核，审核通过办结或退回继续办理；支持指派、改派、跨单位调整、提交反馈（无法完成/不适用须填原因）、审核、延期申请与决定、撤销任务或申请撤销、追加跟进、创建关联任务以及生成到期/逾期提醒。「我的通知」只显示当前身份接收的通知。
 - 重点人员：关注标签可在防自杀、防犯罪、防性侵和其他四类中多选。停用不删除历史记录，停用人员不能关联到新走访或预警。启用状态与管控状态分开维护。
@@ -22,7 +23,7 @@ corepack pnpm dev
 
 在 `admin/` 运行 `corepack pnpm test` 执行业务测试，`corepack pnpm build` 构建并检查类型。部署时将根目录 `dist/` 发布到 `/`，再将 `admin/dist/` 的内容发布到 `/admin/`。后台使用哈希路由，生产环境的大屏链接默认为 `/`。
 
-后台基于 [Art Design Pro 免费版 f3aaf58](https://github.com/Daymychen/art-design-pro/tree/f3aaf58eec1a0e988f162352c33862327a484f95) 的 `clean:dev` 脚手架，保留 [MIT 许可](admin/LICENSE)。业务逻辑在 `admin/src/business/`，预警评估与任务办理页面位于 `admin/src/views/workflow/`，重点人员、宣教活动和走访页面位于 `admin/src/views/business/`，菜单和路由见 `admin/src/router/routes/staticRoutes.ts`。术语见 [GLOSSARY.md](GLOSSARY.md)。
+后台基于 [Art Design Pro 免费版 f3aaf58](https://github.com/Daymychen/art-design-pro/tree/f3aaf58eec1a0e988f162352c33862327a484f95) 的 `clean:dev` 脚手架，保留 [MIT 许可](admin/LICENSE)。业务逻辑在 `admin/src/business/`，工作台页面位于 `admin/src/views/workbench/`，预警评估与任务办理页面位于 `admin/src/views/workflow/`，重点人员、宣教活动和走访页面位于 `admin/src/views/business/`，菜单和路由见 `admin/src/router/routes/staticRoutes.ts`。术语见 [GLOSSARY.md](GLOSSARY.md)。
 
 ## 运行大屏
 
