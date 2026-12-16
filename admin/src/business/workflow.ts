@@ -109,6 +109,16 @@ export type TaskHistoryAction =
   | '提交反馈'
   | '审核通过'
   | '审核退回'
+  | '改派责任人'
+  | '调整归属单位'
+  | '申请延期'
+  | '批准延期'
+  | '拒绝延期'
+  | '申请撤销'
+  | '撤销任务'
+  | '拒绝撤销'
+  | '追加跟进'
+  | '创建关联任务'
 
 export type TaskHistoryRecord = {
   id: string
@@ -127,6 +137,7 @@ export type TaskHistoryRecord = {
   afterDueDate?: string
   relatedTaskId?: string
   alertId?: string
+  requestId?: string
   onBehalf?: boolean
 }
 
@@ -136,6 +147,16 @@ export type NotificationType =
   | '重新提交反馈'
   | '任务退回'
   | '任务办结'
+  | '任务改派'
+  | '任务归属调整'
+  | '延期申请'
+  | '任务延期'
+  | '延期拒绝'
+  | '撤销申请'
+  | '任务撤销'
+  | '撤销拒绝'
+  | '任务临期提醒'
+  | '任务逾期提醒'
 
 export type WorkflowNotification = {
   id: string
@@ -145,6 +166,34 @@ export type WorkflowNotification = {
   message: string
   taskId?: string
   alertId?: string
+  dueDate?: string
+  channel?: string
+}
+
+export type TaskChangeRequestType = '延期' | '撤销'
+export type TaskChangeRequestStatus = '待处理' | '已批准' | '已拒绝'
+export type TaskChangeRequestDecision = {
+  at: string
+  operator: Operator
+  decision: '批准' | '拒绝'
+  reason: string
+}
+export type TaskChangeRequest = {
+  id: string
+  type: TaskChangeRequestType
+  at: string
+  operator: Operator
+  reason: string
+  proposedDueDate?: string
+  status: TaskChangeRequestStatus
+  decision?: TaskChangeRequestDecision
+}
+
+export type TaskFollowUp = {
+  id: string
+  at: string
+  operator: Operator
+  note: string
 }
 
 export type WorkflowTask = {
@@ -157,6 +206,9 @@ export type WorkflowTask = {
   state: TaskState
   assigneeId: string | null
   responses: TaskResponse[]
+  requests: TaskChangeRequest[]
+  followUps: TaskFollowUp[]
+  relatedTaskId?: string
   history: TaskHistoryRecord[]
   createdAt: string
   updatedAt: string
@@ -170,6 +222,15 @@ export type WorkflowState = {
 }
 
 export type AssignTaskInput = { assigneeId: string; reason?: string }
+export type ReassignTaskInput = { assigneeId: string; reason: string }
+export type ChangeTaskUnitInput = { unit: string; reason: string }
+export type RequestExtensionInput = { proposedDueDate: string; reason: string }
+export type DecideRequestInput = { decision: '批准' | '拒绝'; reason: string }
+export type RequestCancellationInput = { reason: string }
+export type CancelTaskInput = { reason: string }
+export type ReminderConfig = { leadHours?: number; repeatHours?: number; channel?: string }
+export type FollowUpInput = { note: string }
+export type RelatedTaskInput = TaskInput & { reason: string }
 export type SubmitResponseInput = {
   explanation: string
   result: TaskResponseResult
@@ -227,6 +288,10 @@ function validTime(value: string) {
   return Boolean(value) && Number.isFinite(new Date(value.replace(' ', 'T')).getTime())
 }
 
+function timeMs(value: string) {
+  return new Date(value.replace(' ', 'T')).getTime()
+}
+
 const identityStatuses = ['待核实', '待评估', '身份无法确认'] as const
 const evaluationOutcomes = ['无需形成任务', '形成任务'] as const
 const taskStates = ['待分派', '办理中', '待审核', '已办结', '已撤销'] as const
@@ -238,15 +303,38 @@ const taskHistoryActions = [
   '指派责任人',
   '提交反馈',
   '审核通过',
-  '审核退回'
+  '审核退回',
+  '改派责任人',
+  '调整归属单位',
+  '申请延期',
+  '批准延期',
+  '拒绝延期',
+  '申请撤销',
+  '撤销任务',
+  '拒绝撤销',
+  '追加跟进',
+  '创建关联任务'
 ] as const
 const notificationTypes = [
   '任务分派',
   '任务待审核',
   '重新提交反馈',
   '任务退回',
-  '任务办结'
+  '任务办结',
+  '任务改派',
+  '任务归属调整',
+  '延期申请',
+  '任务延期',
+  '延期拒绝',
+  '撤销申请',
+  '任务撤销',
+  '撤销拒绝',
+  '任务临期提醒',
+  '任务逾期提醒'
 ] as const
+const requestTypes = ['延期', '撤销'] as const
+const requestStatuses = ['待处理', '已批准', '已拒绝'] as const
+const requestDecisions = ['批准', '拒绝'] as const
 
 function staffMembers(state: WorkflowState): StaffMember[] {
   return state.staff ?? []
@@ -273,6 +361,22 @@ function taskRecipients(state: WorkflowState, task: WorkflowTask, extra: string[
 function reviewRecipients(state: WorkflowState, task: WorkflowTask) {
   const admins = unitAdmins(state, task.unit)
   return (admins.length > 0 ? admins : platformAdmins(state)).map((item) => item.id)
+}
+
+function involvedRecipients(state: WorkflowState, task: WorkflowTask, extra: string[] = []) {
+  const ids = new Set(taskRecipients(state, task, extra))
+  const known = new Set(staffMembers(state).map((item) => item.id))
+  const add = (id: string | null | undefined) => {
+    if (id && known.has(id)) ids.add(id)
+  }
+  for (const record of task.history) {
+    add(record.fromAssigneeId)
+    add(record.toAssigneeId)
+    add(record.operator.id)
+    if (record.fromUnit) for (const admin of unitAdmins(state, record.fromUnit)) add(admin.id)
+    if (record.toUnit) for (const admin of unitAdmins(state, record.toUnit)) add(admin.id)
+  }
+  return [...ids]
 }
 
 function pushNotification(
@@ -317,6 +421,59 @@ export function workflow(db: Database, actor: Actor) {
       return task
     },
 
+    runDueReminders(
+      now = localTime(),
+      config: ReminderConfig = {}
+    ): WorkflowNotification[] {
+      requirePlatformAdmin(actor, '生成任务到期提醒')
+      if (!validTime(now)) throw Error('提醒时间格式错误')
+      const leadHours = config.leadHours ?? 24
+      const repeatHours = config.repeatHours ?? 24
+      const channel = (config.channel ?? '站内').trim()
+      if (!Number.isFinite(leadHours) || leadHours <= 0)
+        throw Error('提醒提前时点配置无效')
+      if (!Number.isFinite(repeatHours) || repeatHours <= 0)
+        throw Error('提醒重复间隔配置无效')
+      if (!channel) throw Error('提醒渠道配置无效')
+      const nowMs = timeMs(now)
+      const created: WorkflowNotification[] = []
+      for (const task of state.tasks) {
+        if (task.state !== '办理中' && task.state !== '待审核') continue
+        const dueMs = timeMs(task.dueDate)
+        const overdue = nowMs > dueMs
+        const approaching = !overdue && dueMs - nowMs <= leadHours * 3600000
+        if (!overdue && !approaching) continue
+        const type: NotificationType = overdue ? '任务逾期提醒' : '任务临期提醒'
+        const last = (state.notifications ?? [])
+          .filter(
+            (item) =>
+              item.taskId === task.id && item.type === type && item.dueDate === task.dueDate
+          )
+          .at(-1)
+        if (last) {
+          const elapsed = nowMs - timeMs(last.at)
+          if (elapsed >= 0 && elapsed < repeatHours * 3600000) continue
+          if (elapsed < 0) continue
+        }
+        const recipients = new Set(taskRecipients(state, task))
+        if (overdue) for (const platformAdmin of platformAdmins(state)) recipients.add(platformAdmin.id)
+        const notification = pushNotification(db, state, {
+          at: now,
+          type,
+          taskId: task.id,
+          alertId: task.alertId,
+          recipientIds: [...recipients],
+          dueDate: task.dueDate,
+          channel,
+          message: overdue
+            ? `任务「${task.title}」已逾期，截止时间${task.dueDate}`
+            : `任务「${task.title}」即将到期，截止时间${task.dueDate}`
+        })
+        created.push(notification)
+      }
+      return created
+    },
+
     assignTask(
       taskId: string,
       input: AssignTaskInput,
@@ -359,6 +516,476 @@ export function workflow(db: Database, actor: Actor) {
         recipientIds: taskRecipients(state, task),
         message: `任务「${task.title}」已分派给${assignee.name}`
       })
+      return task
+    },
+
+    reassignTask(
+      taskId: string,
+      input: ReassignTaskInput,
+      now = localTime()
+    ): WorkflowTask {
+      const task = findTask(state, taskId)
+      const reason = (input?.reason ?? '').trim()
+      let onBehalf = false
+      if (actor.role === 'unit_admin') {
+        if (actor.unit !== task.unit) throw Error('仅本单位管理员可以改派责任人')
+      } else if (actor.role === 'platform_admin') {
+        if (unitAdmins(state, task.unit).length > 0)
+          throw Error('该单位已有管理员，不能代为改派责任人')
+        if (!reason) throw Error('代为改派责任人必须填写原因')
+        onBehalf = true
+      } else {
+        throw Error('仅分管单位管理员可以改派责任人')
+      }
+      if (!reason) throw Error('请填写改派原因')
+      if (task.state !== '办理中') throw Error('仅办理中的任务可以改派责任人')
+      const assignee = staffMembers(state).find((item) => item.id === (input?.assigneeId ?? '').trim())
+      if (!assignee || assignee.role !== 'responsible' || assignee.unit !== task.unit)
+        throw Error('请选择任务所属单位的责任人')
+      if (assignee.id === task.assigneeId) throw Error('改派责任人不能与原责任人相同')
+      const previousAssigneeId = task.assigneeId
+      task.assigneeId = assignee.id
+      task.updatedAt = now
+      task.history.push({
+        id: `LS-${db.next++}`,
+        at: now,
+        operator: operatorOf(actor),
+        action: '改派责任人',
+        fromAssigneeId: previousAssigneeId,
+        toAssigneeId: assignee.id,
+        reason,
+        ...(onBehalf ? { onBehalf: true } : {})
+      })
+      const extra = previousAssigneeId ? [previousAssigneeId] : []
+      pushNotification(db, state, {
+        at: now,
+        type: '任务改派',
+        taskId: task.id,
+        alertId: task.alertId,
+        recipientIds: taskRecipients(state, task, extra),
+        message: `任务「${task.title}」已改派给${assignee.name}`
+      })
+      return task
+    },
+
+    changeTaskUnit(
+      taskId: string,
+      input: ChangeTaskUnitInput,
+      now = localTime()
+    ): WorkflowTask {
+      requirePlatformAdmin(actor, '调整任务归属单位')
+      const task = findTask(state, taskId)
+      const unit = (input?.unit ?? '').trim()
+      const reason = (input?.reason ?? '').trim()
+      if (!reason) throw Error('请填写归属单位调整原因')
+      if (!unit) throw Error('请选择分管单位')
+      if (unit === task.unit) throw Error('任务已属于该分管单位')
+      if (task.state === '已办结' || task.state === '已撤销')
+        throw Error('已办结或已撤销任务不能调整归属单位')
+      if (task.state === '待审核') throw Error('待审核任务请先完成审核后再调整归属单位')
+      const oldUnit = task.unit
+      const oldAssigneeId = task.assigneeId
+      const recipients = new Set(taskRecipients(state, task))
+      for (const adminMember of unitAdmins(state, unit)) recipients.add(adminMember.id)
+      if (unitAdmins(state, unit).length === 0)
+        for (const platformAdmin of platformAdmins(state)) recipients.add(platformAdmin.id)
+      task.unit = unit
+      task.assigneeId = null
+      task.state = '待分派'
+      task.updatedAt = now
+      task.history.push({
+        id: `LS-${db.next++}`,
+        at: now,
+        operator: operatorOf(actor),
+        action: '调整归属单位',
+        fromUnit: oldUnit,
+        toUnit: unit,
+        fromAssigneeId: oldAssigneeId,
+        toAssigneeId: null,
+        reason
+      })
+      pushNotification(db, state, {
+        at: now,
+        type: '任务归属调整',
+        taskId: task.id,
+        alertId: task.alertId,
+        recipientIds: [...recipients],
+        message: `任务「${task.title}」分管单位由${oldUnit}调整为${unit}`
+      })
+      return task
+    },
+
+    requestExtension(
+      taskId: string,
+      input: RequestExtensionInput,
+      now = localTime()
+    ): WorkflowTask {
+      const task = findTask(state, taskId)
+      if (actor.role === 'responsible') {
+        if (task.assigneeId !== actor.id) throw Error('仅任务责任人可以申请延期')
+      } else if (actor.role === 'unit_admin') {
+        if (actor.unit !== task.unit) throw Error('仅本单位管理员可以申请延期')
+      } else {
+        throw Error('仅任务责任人或分管单位管理员可以申请延期')
+      }
+      if (task.state === '已办结' || task.state === '已撤销')
+        throw Error('已办结或已撤销任务不能申请延期')
+      const proposedDueDate = (input?.proposedDueDate ?? '').trim()
+      const reason = (input?.reason ?? '').trim()
+      if (!reason) throw Error('请填写延期原因')
+      if (!validTime(proposedDueDate)) throw Error('请填写有效的延期截止时间')
+      if (timeMs(proposedDueDate) <= timeMs(task.dueDate))
+        throw Error('延期截止时间必须晚于当前截止时间')
+      if (task.requests.some((item) => item.type === '延期' && item.status === '待处理'))
+        throw Error('已有待处理的延期申请')
+      const platformIds = platformAdmins(state).map((item) => item.id)
+      if (platformIds.length === 0) throw Error('缺少平台管理员')
+      const request: TaskChangeRequest = {
+        id: `SQ-${db.next++}`,
+        type: '延期',
+        at: now,
+        operator: operatorOf(actor),
+        reason,
+        proposedDueDate,
+        status: '待处理'
+      }
+      task.requests.push(request)
+      task.updatedAt = now
+      task.history.push({
+        id: `LS-${db.next++}`,
+        at: now,
+        operator: operatorOf(actor),
+        action: '申请延期',
+        beforeDueDate: task.dueDate,
+        afterDueDate: proposedDueDate,
+        reason,
+        requestId: request.id
+      })
+      pushNotification(db, state, {
+        at: now,
+        type: '延期申请',
+        taskId: task.id,
+        alertId: task.alertId,
+        recipientIds: platformIds,
+        message: `任务「${task.title}」申请延期至${proposedDueDate}`
+      })
+      return task
+    },
+
+    decideExtension(
+      taskId: string,
+      requestId: string,
+      input: DecideRequestInput,
+      now = localTime()
+    ): WorkflowTask {
+      requirePlatformAdmin(actor, '处理延期申请')
+      const task = findTask(state, taskId)
+      const request = task.requests.find(
+        (item) => item.id === requestId && item.type === '延期'
+      )
+      if (!request) throw Error('延期申请不存在')
+      if (request.status !== '待处理') throw Error('该延期申请已处理')
+      if (task.state === '已办结' || task.state === '已撤销')
+        throw Error('已办结或已撤销任务无法处理延期申请')
+      if (!requestDecisions.includes(input?.decision as '批准' | '拒绝'))
+        throw Error('请选择延期处理结论')
+      const reason = (input?.reason ?? '').trim()
+      if (!reason) throw Error('请填写延期处理原因')
+      const decision = input.decision
+      const proposedDueDate = (request.proposedDueDate ?? '').trim()
+      if (decision === '批准') {
+        if (!validTime(proposedDueDate)) throw Error('延期截止时间格式错误')
+        if (timeMs(proposedDueDate) <= timeMs(task.dueDate))
+          throw Error('延期截止时间必须晚于当前截止时间')
+      }
+      request.decision = {
+        at: now,
+        operator: operatorOf(actor),
+        decision,
+        reason
+      }
+      task.updatedAt = now
+      const extra = [request.operator.id]
+      if (decision === '批准') {
+        const beforeDueDate = task.dueDate
+        request.status = '已批准'
+        task.dueDate = proposedDueDate
+        task.history.push({
+          id: `LS-${db.next++}`,
+          at: now,
+          operator: operatorOf(actor),
+          action: '批准延期',
+          beforeDueDate,
+          afterDueDate: proposedDueDate,
+          reason,
+          requestId: request.id
+        })
+        pushNotification(db, state, {
+          at: now,
+          type: '任务延期',
+          taskId: task.id,
+          alertId: task.alertId,
+          recipientIds: taskRecipients(state, task, extra),
+          message: `任务「${task.title}」截止时间调整为${proposedDueDate}`
+        })
+      } else {
+        request.status = '已拒绝'
+        task.history.push({
+          id: `LS-${db.next++}`,
+          at: now,
+          operator: operatorOf(actor),
+          action: '拒绝延期',
+          reason,
+          requestId: request.id
+        })
+        pushNotification(db, state, {
+          at: now,
+          type: '延期拒绝',
+          taskId: task.id,
+          alertId: task.alertId,
+          recipientIds: taskRecipients(state, task, extra),
+          message: `任务「${task.title}」延期申请被拒绝：${reason}`
+        })
+      }
+      return task
+    },
+
+    requestCancellation(
+      taskId: string,
+      input: RequestCancellationInput,
+      now = localTime()
+    ): WorkflowTask {
+      const task = findTask(state, taskId)
+      if (actor.role === 'unit_admin') {
+        if (actor.unit !== task.unit) throw Error('仅本单位管理员可以申请撤销任务')
+      } else if (actor.role === 'platform_admin') {
+        throw Error('平台管理员可以直接撤销任务')
+      } else {
+        throw Error('仅分管单位管理员可以申请撤销任务')
+      }
+      if (task.state === '已办结' || task.state === '已撤销')
+        throw Error('已办结或已撤销任务不能申请撤销')
+      const reason = (input?.reason ?? '').trim()
+      if (!reason) throw Error('请填写撤销原因')
+      if (task.requests.some((item) => item.type === '撤销' && item.status === '待处理'))
+        throw Error('已有待处理的撤销申请')
+      const platformIds = platformAdmins(state).map((item) => item.id)
+      if (platformIds.length === 0) throw Error('缺少平台管理员')
+      const request: TaskChangeRequest = {
+        id: `SQ-${db.next++}`,
+        type: '撤销',
+        at: now,
+        operator: operatorOf(actor),
+        reason,
+        status: '待处理'
+      }
+      task.requests.push(request)
+      task.updatedAt = now
+      task.history.push({
+        id: `LS-${db.next++}`,
+        at: now,
+        operator: operatorOf(actor),
+        action: '申请撤销',
+        reason,
+        requestId: request.id
+      })
+      pushNotification(db, state, {
+        at: now,
+        type: '撤销申请',
+        taskId: task.id,
+        alertId: task.alertId,
+        recipientIds: platformIds,
+        message: `任务「${task.title}」申请撤销：${reason}`
+      })
+      return task
+    },
+
+    cancelTask(
+      taskId: string,
+      input: CancelTaskInput,
+      now = localTime()
+    ): WorkflowTask {
+      requirePlatformAdmin(actor, '撤销任务')
+      const task = findTask(state, taskId)
+      if (task.state === '已办结' || task.state === '已撤销')
+        throw Error('已办结或已撤销任务不能撤销')
+      const reason = (input?.reason ?? '').trim()
+      if (!reason) throw Error('请填写撤销原因')
+      const recipients = involvedRecipients(state, task)
+      task.state = '已撤销'
+      task.updatedAt = now
+      task.history.push({
+        id: `LS-${db.next++}`,
+        at: now,
+        operator: operatorOf(actor),
+        action: '撤销任务',
+        reason
+      })
+      pushNotification(db, state, {
+        at: now,
+        type: '任务撤销',
+        taskId: task.id,
+        alertId: task.alertId,
+        recipientIds: recipients,
+        message: `任务「${task.title}」已撤销：${reason}`
+      })
+      return task
+    },
+
+    decideCancellation(
+      taskId: string,
+      requestId: string,
+      input: DecideRequestInput,
+      now = localTime()
+    ): WorkflowTask {
+      requirePlatformAdmin(actor, '处理撤销申请')
+      const task = findTask(state, taskId)
+      const request = task.requests.find(
+        (item) => item.id === requestId && item.type === '撤销'
+      )
+      if (!request) throw Error('撤销申请不存在')
+      if (request.status !== '待处理') throw Error('该撤销申请已处理')
+      if (task.state === '已办结' || task.state === '已撤销')
+        throw Error('已办结或已撤销任务无法处理撤销申请')
+      if (!requestDecisions.includes(input?.decision as '批准' | '拒绝'))
+        throw Error('请选择撤销处理结论')
+      const reason = (input?.reason ?? '').trim()
+      if (!reason) throw Error('请填写撤销处理原因')
+      const decision = input.decision
+      request.decision = {
+        at: now,
+        operator: operatorOf(actor),
+        decision,
+        reason
+      }
+      task.updatedAt = now
+      if (decision === '批准') {
+        request.status = '已批准'
+        const recipients = involvedRecipients(state, task, [request.operator.id])
+        task.state = '已撤销'
+        task.history.push({
+          id: `LS-${db.next++}`,
+          at: now,
+          operator: operatorOf(actor),
+          action: '撤销任务',
+          reason,
+          requestId: request.id
+        })
+        pushNotification(db, state, {
+          at: now,
+          type: '任务撤销',
+          taskId: task.id,
+          alertId: task.alertId,
+          recipientIds: recipients,
+          message: `任务「${task.title}」已撤销：${reason}`
+        })
+      } else {
+        request.status = '已拒绝'
+        task.history.push({
+          id: `LS-${db.next++}`,
+          at: now,
+          operator: operatorOf(actor),
+          action: '拒绝撤销',
+          reason,
+          requestId: request.id
+        })
+        pushNotification(db, state, {
+          at: now,
+          type: '撤销拒绝',
+          taskId: task.id,
+          alertId: task.alertId,
+          recipientIds: involvedRecipients(state, task, [request.operator.id]),
+          message: `任务「${task.title}」撤销申请被拒绝：${reason}`
+        })
+      }
+      return task
+    },
+
+    addFollowUp(
+      taskId: string,
+      input: FollowUpInput,
+      now = localTime()
+    ): WorkflowTask {
+      const task = findTask(state, taskId)
+      if (task.state !== '已办结') throw Error('仅已办结任务可以追加跟进')
+      requireTaskAccess(actor, task)
+      const note = (input?.note ?? '').trim()
+      if (!note) throw Error('请填写追加跟进内容')
+      const followUp: TaskFollowUp = {
+        id: `GJ-${db.next++}`,
+        at: now,
+        operator: operatorOf(actor),
+        note
+      }
+      task.followUps.push(followUp)
+      task.updatedAt = now
+      task.history.push({
+        id: `LS-${db.next++}`,
+        at: now,
+        operator: operatorOf(actor),
+        action: '追加跟进',
+        note
+      })
+      return task
+    },
+
+    createRelatedTask(
+      sourceTaskId: string,
+      input: RelatedTaskInput,
+      now = localTime()
+    ): WorkflowTask {
+      requirePlatformAdmin(actor, '创建关联任务')
+      const source = findTask(state, sourceTaskId)
+      if (source.state !== '已办结' && source.state !== '已撤销')
+        throw Error('仅已办结或已撤销任务可以创建关联任务')
+      const title = (input?.title ?? '').trim()
+      const requirements = (input?.requirements ?? '').trim()
+      const unit = (input?.unit ?? '').trim()
+      const dueDate = (input?.dueDate ?? '').trim()
+      const reason = (input?.reason ?? '').trim()
+      if (!reason) throw Error('请填写创建关联任务的原因')
+      if (!title) throw Error('请填写任务标题')
+      if (!requirements) throw Error('请填写任务办理要求')
+      if (!unit) throw Error('请选择分管单位')
+      if (!validTime(dueDate)) throw Error('请填写有效的任务截止时间')
+      findAlert(state, source.alertId)
+      const task: WorkflowTask = {
+        id: `RW-${db.next++}`,
+        alertId: source.alertId,
+        title,
+        requirements,
+        unit,
+        dueDate,
+        state: '待分派',
+        assigneeId: null,
+        responses: [],
+        requests: [],
+        followUps: [],
+        relatedTaskId: source.id,
+        history: [
+          {
+            id: `LS-${db.next++}`,
+            at: now,
+            operator: operatorOf(actor),
+            action: '创建任务',
+            alertId: source.alertId,
+            relatedTaskId: source.id,
+            reason
+          }
+        ],
+        createdAt: now,
+        updatedAt: now
+      }
+      state.tasks.push(task)
+      source.history.push({
+        id: `LS-${db.next++}`,
+        at: now,
+        operator: operatorOf(actor),
+        action: '创建关联任务',
+        relatedTaskId: task.id,
+        reason
+      })
+      source.updatedAt = now
       return task
     },
 
@@ -625,6 +1252,8 @@ export function workflow(db: Database, actor: Actor) {
         state: '待分派',
         assigneeId: null,
         responses: [],
+        requests: [],
+        followUps: [],
         history: [
           {
             id: `LS-${db.next++}`,
@@ -692,9 +1321,23 @@ function findTask(state: WorkflowState, id: string) {
 
 function requireTaskAccess(actor: Actor, task: WorkflowTask) {
   if (actor.role === 'platform_admin') return
+  if (task.state === '已办结' && isHistoricalHandler(actor, task)) return
   if (actor.role === 'unit_admin' && actor.unit === task.unit) return
   if (actor.role === 'responsible' && task.assigneeId === actor.id) return
   throw Error('无权查看该任务')
+}
+
+function isHistoricalHandler(actor: Actor, task: WorkflowTask) {
+  if (actor.role === 'unit_admin')
+    return task.history.some(
+      (record) => record.fromUnit === actor.unit || record.toUnit === actor.unit
+    )
+  if (actor.role === 'responsible')
+    return task.history.some(
+      (record) =>
+        record.fromAssigneeId === actor.id || record.toAssigneeId === actor.id
+    )
+  return false
 }
 
 export function validateWorkflow(db: Database) {
@@ -791,6 +1434,62 @@ export function validateWorkflow(db: Database) {
         if (last && !last.review) throw Error('办理中任务不应存在未审核反馈')
       }
     }
+    if ('followUps' in task) {
+      if (!Array.isArray(task.followUps)) throw Error('任务追加跟进格式错误')
+      const followUpIds = new Set<string>()
+      for (const followUp of task.followUps) {
+        if (!isRecord(followUp)) throw Error('任务追加跟进格式错误')
+        if (!nonEmpty(followUp.id) || followUpIds.has(followUp.id))
+          throw Error('任务追加跟进编号格式错误')
+        followUpIds.add(followUp.id)
+        if (!nonEmpty(followUp.at) || !validTime(followUp.at))
+          throw Error('任务追加跟进时间格式错误')
+        if (!validOperator(followUp.operator)) throw Error('任务追加跟进操作人格式错误')
+        if (!nonEmpty(followUp.note)) throw Error('任务追加跟进缺少内容')
+      }
+      if (task.followUps.length > 0 && task.state !== '已办结')
+        throw Error('仅已办结任务可以存在追加跟进')
+    }
+    if (task.relatedTaskId !== undefined) {
+      if (!nonEmpty(task.relatedTaskId) || task.relatedTaskId === task.id)
+        throw Error('关联任务编号格式错误')
+    }
+    const requestIds = new Set<string>()
+    if ('requests' in task) {
+      if (!Array.isArray(task.requests)) throw Error('任务变更申请格式错误')
+      const pendingTypes = new Set<string>()
+      for (const request of task.requests) {
+        if (!isRecord(request)) throw Error('任务变更申请格式错误')
+        if (!nonEmpty(request.id) || requestIds.has(request.id))
+          throw Error('任务变更申请编号格式错误')
+        requestIds.add(request.id)
+        if (!requestTypes.includes(request.type)) throw Error('任务变更申请类型格式错误')
+        if (!nonEmpty(request.at) || !validTime(request.at))
+          throw Error('任务变更申请时间格式错误')
+        if (!validOperator(request.operator)) throw Error('任务变更申请操作人格式错误')
+        if (!nonEmpty(request.reason)) throw Error('任务变更申请缺少原因')
+        if (!requestStatuses.includes(request.status))
+          throw Error('任务变更申请状态格式错误')
+        if (request.type === '延期') {
+          if (!nonEmpty(request.proposedDueDate) || !validTime(request.proposedDueDate))
+            throw Error('延期申请缺少有效截止时间')
+        }
+        if (request.status === '待处理') {
+          if (request.decision !== undefined) throw Error('待处理申请不应存在处理结论')
+          if (pendingTypes.has(request.type)) throw Error('存在重复的待处理申请')
+          pendingTypes.add(request.type)
+        } else {
+          const decision = request.decision
+          if (!isRecord(decision)) throw Error('任务变更申请缺少处理结论')
+          if (!nonEmpty(decision.at) || !validTime(decision.at))
+            throw Error('任务变更申请处理时间格式错误')
+          if (!validOperator(decision.operator)) throw Error('任务变更申请处理人格式错误')
+          if (!requestDecisions.includes(decision.decision))
+            throw Error('任务变更申请处理结论格式错误')
+          if (!nonEmpty(decision.reason)) throw Error('任务变更申请处理缺少原因')
+        }
+      }
+    }
     if ('history' in task) {
       if (!Array.isArray(task.history)) throw Error('任务办理记录格式错误')
       const historyIds = new Set<string>()
@@ -802,8 +1501,20 @@ export function validateWorkflow(db: Database) {
         if (!nonEmpty(record.at) || !validTime(record.at)) throw Error('任务办理记录时间格式错误')
         if (!validOperator(record.operator)) throw Error('任务办理记录操作人格式错误')
         if (!taskHistoryActions.includes(record.action)) throw Error('任务办理动作格式错误')
-        if (record.action === '指派责任人' && !nonEmpty(record.toAssigneeId))
+        if (
+          (record.action === '指派责任人' || record.action === '改派责任人') &&
+          !nonEmpty(record.toAssigneeId)
+        )
           throw Error('指派记录缺少责任人')
+        if (record.action === '改派责任人') {
+          if (!nonEmpty(record.fromAssigneeId)) throw Error('改派记录缺少原责任人')
+          if (!nonEmpty(record.reason)) throw Error('改派记录缺少原因')
+        }
+        if (record.action === '调整归属单位') {
+          if (!nonEmpty(record.fromUnit) || !nonEmpty(record.toUnit))
+            throw Error('归属调整记录缺少单位')
+          if (!nonEmpty(record.reason)) throw Error('归属调整记录缺少原因')
+        }
         if (record.onBehalf === true && !nonEmpty(record.reason))
           throw Error('代为指派缺少原因')
         if (
@@ -813,6 +1524,54 @@ export function validateWorkflow(db: Database) {
           throw Error('任务办理记录缺少反馈编号')
         if (record.responseId !== undefined && !responseIds.has(record.responseId))
           throw Error('任务办理记录关联的反馈不存在')
+        if (record.requestId !== undefined && !requestIds.has(record.requestId))
+          throw Error('任务办理记录关联的申请不存在')
+        if (['申请延期', '批准延期', '拒绝延期'].includes(record.action)) {
+          if (!nonEmpty(record.reason)) throw Error('延期办理记录缺少原因')
+          if (!nonEmpty(record.requestId)) throw Error('延期办理记录缺少申请编号')
+          if (record.action === '批准延期') {
+            if (
+              !nonEmpty(record.beforeDueDate) ||
+              !validTime(record.beforeDueDate) ||
+              !nonEmpty(record.afterDueDate) ||
+              !validTime(record.afterDueDate)
+            )
+              throw Error('延期办理记录缺少截止时间')
+            if (timeMs(record.afterDueDate) <= timeMs(record.beforeDueDate))
+              throw Error('延期办理记录截止时间未延长')
+          }
+        }
+        if (['申请撤销', '撤销任务', '拒绝撤销'].includes(record.action)) {
+          if (!nonEmpty(record.reason)) throw Error('撤销办理记录缺少原因')
+          if (
+            ['申请撤销', '拒绝撤销'].includes(record.action) &&
+            !nonEmpty(record.requestId)
+          )
+            throw Error('撤销办理记录缺少申请编号')
+        }
+        if (record.action === '追加跟进' && !nonEmpty(record.note))
+          throw Error('追加跟进记录缺少内容')
+        if (record.action === '创建关联任务') {
+          if (!nonEmpty(record.relatedTaskId)) throw Error('关联任务记录缺少关联任务')
+          if (!nonEmpty(record.reason)) throw Error('关联任务记录缺少原因')
+        }
+        if (record.relatedTaskId !== undefined && !nonEmpty(record.relatedTaskId))
+          throw Error('任务办理记录关联任务格式错误')
+      }
+    }
+  }
+
+  for (const task of state.tasks) {
+    if (task.relatedTaskId !== undefined && !taskMap.has(task.relatedTaskId))
+      throw Error('关联任务不存在')
+    if (Array.isArray(task.history)) {
+      for (const record of task.history) {
+        if (
+          isRecord(record) &&
+          record.relatedTaskId !== undefined &&
+          !taskMap.has(record.relatedTaskId)
+        )
+          throw Error('关联任务不存在')
       }
     }
   }
@@ -926,6 +1685,12 @@ export function validateWorkflow(db: Database) {
         throw Error('通知关联的任务不存在')
       if (record.alertId !== undefined && !alertIds.has(record.alertId))
         throw Error('通知关联的预警不存在')
+      if (record.dueDate !== undefined) {
+        if (!nonEmpty(record.dueDate) || !validTime(record.dueDate))
+          throw Error('通知关联的截止时间格式错误')
+      }
+      if (record.channel !== undefined && !nonEmpty(record.channel))
+        throw Error('通知渠道格式错误')
     }
   }
 }
