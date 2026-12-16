@@ -32,7 +32,7 @@ const sections: BusinessSection[] = [
   {
     name: 'person',
     path: '/person',
-    title: '人员档案',
+    title: '重点人员',
     icon: 'User',
     roles: ['platform_admin'],
     kind: 'person',

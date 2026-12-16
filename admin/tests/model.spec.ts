@@ -131,13 +131,13 @@ test('legacy direct alert handling path is removed from model and storage', () =
   assert.ok(loaded.rows.length > 0)
   assert.ok(loaded.rows.every((row) => row.kind !== 'alert'))
   assert.ok(loaded.workflow!.alerts.length > 0)
-  const key = [...storage.values.keys()].find((item) => item.includes('admin:v2'))
+  const key = [...storage.values.keys()].find((item) => item.includes('admin:v3'))
   assert.ok(key)
-  assert.ok([...storage.values.keys()].includes('yangguang-mumiao:admin:v2'))
+  assert.ok([...storage.values.keys()].includes('yangguang-mumiao:admin:v3'))
   const tampered = JSON.parse(storage.getItem(key!)!)
   tampered.rows.push(legacy)
   storage.setItem(key!, JSON.stringify(tampered))
-  assert.throws(() => repository(storage).load(), /仅支持人员档案、宣教活动和走访记录/)
+  assert.throws(() => repository(storage).load(), /仅支持重点人员、宣教活动和走访记录/)
 })
 
 test('inactive people remain linked to history but cannot be assigned to new records', () => {
@@ -150,7 +150,7 @@ test('inactive people remain linked to history but cannot be assigned to new rec
     kind: 'visit',
     id: '',
     updatedAt: localTime(),
-    category: subject.category,
+    category: subject.tags[0],
     personId: subject.id,
     date: '2026-12-16',
     visitor: '网格员',
@@ -158,7 +158,7 @@ test('inactive people remain linked to history but cannot be assigned to new rec
     outcome: '情况正常',
     note: ''
   }
-  assert.throws(() => validate(historicalVisit, db), /启用中的人员/)
+  assert.throws(() => validate(historicalVisit, db), /启用中的重点人员/)
   validate(historicalVisit, db, historicalVisit)
   const edit = { ...subject, name: '历史档案仍可维护' }
   save(db, edit)
@@ -174,7 +174,7 @@ test('inactive people remain linked to history but cannot be assigned to new rec
         },
         '2026-12-16 09:00'
       ),
-    /启用中的人员/
+    /启用中的重点人员/
   )
   assert.equal(previous.id, subject.id)
 })
@@ -224,4 +224,50 @@ test('repository persists edits, rejects stale tabs, and restores a fresh seed',
   assert.equal(restored.workflow?.alerts.length, seededAlerts)
   assert.equal(restored.rows.find((row) => row.id === subject.id)?.kind, 'person')
   assert.equal((restored.rows.find((row) => row.id === subject.id) as Person).care, subject.care)
+})
+
+test('people support multiple focus tags and optional detailed profile fields', () => {
+  const db = seed()
+  const subject = person(db)
+  const saved = save(db, {
+    ...subject,
+    tags: ['防自杀', '防犯罪', '防性侵', '其他'],
+    photo: 'data:image/jpeg;base64,AAAA',
+    nationalId: '331124201401010018',
+    currentAddress: '松阳县西屏街道朝阳路 1 号',
+    school: '松阳县第一中学',
+    schoolClass: '八年级 2 班',
+    teacherPhone: '0578-8123456',
+    guardianPhone: '13800001111'
+  })
+  assert.deepEqual(saved.kind === 'person' && saved.tags, ['防自杀', '防犯罪', '防性侵', '其他'])
+  assert.equal(saved.kind === 'person' && saved.nationalId, '331124201401010018')
+  assert.equal(saved.kind === 'person' && saved.schoolClass, '八年级 2 班')
+  assert.throws(() => save(db, { ...subject, tags: [] }), /至少选择一个关注标签/)
+  assert.throws(() => save(db, { ...subject, tags: ['未知'] as any }), /至少选择一个关注标签/)
+  assert.throws(() => save(db, { ...subject, nationalId: '123' }), /身份证号码格式不正确/)
+  assert.throws(() => save(db, { ...subject, guardianPhone: 'abc' }), /联系电话格式不正确/)
+  const cleared = save(db, {
+    ...subject,
+    photo: '',
+    nationalId: '',
+    currentAddress: '',
+    school: '',
+    schoolClass: '',
+    teacherPhone: '',
+    guardianPhone: ''
+  })
+  assert.equal(cleared.kind === 'person' && cleared.nationalId, '')
+})
+
+test('repository ignores legacy v2 demo data and initializes fresh v3 seed', () => {
+  const storage = memory()
+  storage.setItem(
+    'yangguang-mumiao:admin:v2',
+    JSON.stringify({ next: 9999, rows: [{ kind: 'person', id: 'RY-OLD', category: '防性侵' }] })
+  )
+  const db = repository(storage).load()
+  assert.ok(db.rows.every((row) => row.kind !== 'person' || row.tags.length > 0))
+  assert.ok(!db.rows.some((row) => row.id === 'RY-OLD'))
+  assert.ok(storage.getItem('yangguang-mumiao:admin:v3'))
 })

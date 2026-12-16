@@ -22,18 +22,27 @@ export const careStates = ['重点关注', '跟进中', '在册管控', '已化�
 export const methods = ['上门入户', '电话回访', '视频连线'] as const
 export const outcomes = ['情况正常', '存在异常', '重点关注'] as const
 
-type Base = { id: string; updatedAt: string; category: Category }
+type Base = { id: string; updatedAt: string }
 export type Person = Base & {
   kind: 'person'
+  tags: Category[]
   name: string
   sex: '男' | '女'
   age: number
   place: string
+  photo?: string
+  nationalId?: string
+  currentAddress?: string
+  school?: string
+  schoolClass?: string
+  teacherPhone?: string
+  guardianPhone?: string
   unit: string
   care: (typeof careStates)[number]
   active: boolean
 }
 export type Activity = Base & {
+  category: Category
   kind: 'activity'
   name: string
   date: string
@@ -42,6 +51,7 @@ export type Activity = Base & {
   unit: string
 }
 export type Visit = Base & {
+  category: Category
   kind: 'visit'
   personId: string
   date: string
@@ -52,34 +62,43 @@ export type Visit = Base & {
 }
 export type Entry = Person | Activity | Visit
 export type Kind = Entry['kind']
-export const labels = { person: '人员档案', activity: '宣教活动', visit: '走访记录' }
+export const labels = { person: '重点人员', activity: '宣教活动', visit: '走访记录' }
 const prefixes = { person: 'RY', activity: 'HD', visit: 'ZF' }
 export function localTime(ms = Date.now()) {
   const d = new Date(ms)
   return new Date(ms - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' ')
 }
 export function draft(kind: Kind, now = localTime()): Entry {
-  const base: Base = { id: '', updatedAt: now, category: '防性侵' }
+  const base: Base = { id: '', updatedAt: now }
   const date = now.slice(0, 10)
   switch (kind) {
     case 'person':
       return {
         ...base,
         kind,
+        tags: ['防性侵'],
         name: '',
         sex: '女',
         age: 12,
         place: '',
+        photo: '',
+        nationalId: '',
+        currentAddress: '',
+        school: '',
+        schoolClass: '',
+        teacherPhone: '',
+        guardianPhone: '',
         unit: '',
         care: '跟进中',
         active: true
       }
     case 'activity':
-      return { ...base, kind, date, name: '', place: '', count: 1, unit: '' }
+      return { ...base, kind, category: '防性侵', date, name: '', place: '', count: 1, unit: '' }
     case 'visit':
       return {
         ...base,
         kind,
+        category: '防性侵',
         date,
         personId: '',
         visitor: '',
@@ -106,7 +125,14 @@ export type Database = {
   workflow?: import('./workflow').WorkflowState
 }
 export function validate(row: Entry, db: Database, previous?: Entry) {
-  if (!categories.includes(row.category)) throw Error('请选择业务维度')
+  if (row.kind === 'person') {
+    if (
+      !Array.isArray(row.tags) ||
+      row.tags.length === 0 ||
+      row.tags.some((tag) => !categories.includes(tag))
+    )
+      throw Error('请至少选择一个关注标签')
+  } else if (!categories.includes(row.category)) throw Error('请选择业务维度')
   if ('unit' in row && !row.unit.trim()) throw Error('请选择单位')
   if ('place' in row && !row.place.trim()) throw Error('请填写地点或户籍地')
   if ('name' in row && !row.name.trim())
@@ -116,12 +142,16 @@ export function validate(row: Entry, db: Database, previous?: Entry) {
     const person = db.rows.find((p) => p.id === row.personId)
     const retained = previous && 'personId' in previous && previous.personId === row.personId
     if (person?.kind !== 'person' || (!person.active && !retained))
-      throw Error('请选择启用中的人员档案')
+      throw Error('请选择启用中的重点人员')
   }
   switch (row.kind) {
     case 'person':
       if (!Number.isInteger(row.age) || row.age < 0 || row.age > 17)
         throw Error('年龄应为 0 至 17 的整数')
+      if (row.nationalId && !/^(\d{15}|\d{17}[\dXx])$/.test(row.nationalId))
+        throw Error('身份证号码格式不正确')
+      for (const phone of [row.teacherPhone, row.guardianPhone])
+        if (phone && !/^[0-9+()\-\s]{6,20}$/.test(phone)) throw Error('联系电话格式不正确')
       break
     case 'activity':
       if (!Number.isInteger(row.count) || row.count < 1) throw Error('覆盖人次应为正整数')

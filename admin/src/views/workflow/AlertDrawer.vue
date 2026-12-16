@@ -510,7 +510,7 @@
                 v-model="verifyPersonId"
                 filterable
                 placeholder="按姓名或档案编号选择启用中的人员"
-                no-data-text="暂无启用中的人员档案"
+                no-data-text="暂无启用中的重点人员"
                 ><ElOption
                   v-for="person in activePeople"
                   :key="person.id"

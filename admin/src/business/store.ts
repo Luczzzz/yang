@@ -116,7 +116,7 @@ export const useBusiness = defineStore('business', () => {
 
   function commit(change: (db: Database, actor: Actor) => void) {
     if (!isPlatform.value) {
-      ElMessage.error('仅平台管理员可以维护人员档案、宣教活动与走访记录')
+      ElMessage.error('仅平台管理员可以维护重点人员、宣教活动与走访记录')
       return false
     }
     return persist(change)

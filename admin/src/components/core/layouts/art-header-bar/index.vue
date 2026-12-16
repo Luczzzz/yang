@@ -81,7 +81,7 @@
 
   async function restore() {
     const yes = await ElMessageBox.confirm(
-      '预警评估、任务办理、人员档案、宣教活动与走访记录的本地修改将被清除，无法撤销。',
+      '预警评估、任务办理、重点人员、宣教活动与走访记录的本地修改将被清除，无法撤销。',
       '恢复初始演示数据？',
       { confirmButtonText: '确认恢复', cancelButtonText: '取消', type: 'warning' }
     ).catch(() => false)

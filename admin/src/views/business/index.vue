@@ -1,23 +1,30 @@
 <script setup lang="ts">
   import { Plus, Search, RefreshLeft } from '@element-plus/icons-vue'
+  import { useRoute, useRouter } from 'vue-router'
   import { useBusiness } from '@/business/store'
   import { categories, draft, labels, outcomes, status, toggleOrDelete } from '@/business/model'
-  import type { Entry, Kind } from '@/business/model'
+  import type { Category, Entry, Kind } from '@/business/model'
   import RecordDrawer from './RecordDrawer.vue'
+  import PersonDetail from './PersonDetail.vue'
+  import CategoryTag from './CategoryTag.vue'
+  import { categoryColors } from './category-colors'
 
   const props = defineProps<{ kind: Kind }>()
   const store = useBusiness()
+  const route = useRoute()
+  const router = useRouter()
   const { width } = useWindowSize()
   const mobile = computed(() => width.value < 720)
   const page = ref(1)
   const size = ref(10)
   const query = ref(''),
-    category = ref(''),
+    category = ref<Category | ''>(''),
     filter = ref('')
   const drawer = ref<{ row: Entry; mode: 'detail' | 'edit' }>()
+  const selectedPersonId = ref<string>()
   const title = computed(() => labels[props.kind])
   const placeholder = {
-    person: '搜索姓名、户籍地、管控状态或单位',
+    person: '搜索姓名、编号、标签、地址、学校、电话或单位',
     visit: '搜索走访对象、走访人、方式或日期',
     activity: '搜索活动名称、地点、单位或日期'
   }
@@ -26,10 +33,16 @@
     'personId' in row ? store.byId.get(row.personId)?.name || '档案缺失' : row.name
   const matches = computed(() =>
     rows.value.filter((row) => {
-      if (category.value && row.category !== category.value) return false
+      if (category.value) {
+        if (row.kind === 'person') {
+          if (!row.tags.includes(category.value)) return false
+        } else if (row.category !== category.value) return false
+      }
       const fields = [
         nameOf(row),
-        ...Object.values(row).filter((value) => typeof value === 'string')
+        ...Object.values(row)
+          .map((value) => (Array.isArray(value) ? value.join(' ') : value))
+          .filter((value) => typeof value === 'string')
       ]
       return fields.join(' ').toLowerCase().includes(query.value.trim().toLowerCase())
     })
@@ -69,11 +82,36 @@
     () => store.resetCount,
     () => {
       drawer.value = undefined
+      closePersonDetail()
+      reset()
+    }
+  )
+  watch(
+    [() => route.query.person, () => props.kind],
+    ([value, kind]) => {
+      selectedPersonId.value =
+        kind === 'person' && typeof value === 'string' && value ? value : undefined
+    },
+    { immediate: true }
+  )
+  watch(
+    () => props.kind,
+    () => {
+      drawer.value = undefined
       reset()
     }
   )
   function open(row: Entry, mode: 'detail' | 'edit') {
+    if (props.kind === 'person' && row.kind === 'person' && mode === 'detail') {
+      selectedPersonId.value = row.id
+      router.replace({ path: route.path, query: { person: row.id } })
+      return
+    }
     drawer.value = { row, mode }
+  }
+  function closePersonDetail(syncRoute = true) {
+    selectedPersonId.value = undefined
+    if (syncRoute && route.query.person) router.replace({ path: route.path })
   }
   function action(row: Entry) {
     return row.kind === 'person' ? (row.active ? '停用' : '启用') : '删除'
@@ -95,7 +133,14 @@
   }
 </script>
 <template>
-  <section class="workspace">
+  <PersonDetail
+    v-if="kind === 'person' && selectedPersonId"
+    :person-id="selectedPersonId"
+    @back="closePersonDetail()"
+    @edit="open($event, 'edit')"
+    @visit="open($event, 'detail')"
+  />
+  <section v-else class="workspace">
     <div class="heading"
       ><h1>{{ title }}</h1
       ><ElButton
@@ -121,9 +166,18 @@
           clearable
           :prefix-icon="Search"
         />
-        <ElSelect v-model="category" placeholder="全部业务维度" aria-label="业务维度" clearable
-          ><ElOption v-for="c in categories" :key="c" :value="c"
-        /></ElSelect>
+        <ElSelect
+          v-model="category"
+          :placeholder="kind === 'person' ? '全部关注标签' : '全部业务维度'"
+          :aria-label="kind === 'person' ? '关注标签' : '业务维度'"
+          clearable
+          ><ElOption v-for="c in categories" :key="c" :value="c" :label="c">
+            <span v-if="kind === 'person'" class="tag-option">
+              <i :style="{ background: categoryColors[c] }" />{{ c }}
+            </span>
+            <template v-else>{{ c }}</template>
+          </ElOption>
+        </ElSelect>
         <ElButton :icon="RefreshLeft" @click="reset">重置</ElButton>
       </div>
       <div class="overview">
@@ -165,8 +219,15 @@
             ><small v-if="kind === 'person'">{{ row.id }}</small></template
           ></ElTableColumn
         >
-        <ElTableColumn prop="category" label="业务维度" min-width="100" />
+        <ElTableColumn v-if="kind !== 'person'" prop="category" label="业务维度" min-width="100" />
         <template v-if="kind === 'person'">
+          <ElTableColumn label="关注标签" min-width="150">
+            <template #default="{ row }">
+              <div class="tag-list">
+                <CategoryTag v-for="tag in row.tags" :key="tag" :tag="tag" />
+              </div>
+            </template>
+          </ElTableColumn>
           <ElTableColumn prop="sex" label="性别" width="70" /><ElTableColumn
             prop="age"
             label="年龄"
@@ -308,6 +369,22 @@
   .states b {
     font-weight: 600;
     margin-left: 3px;
+  }
+  .tag-list {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .tag-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tag-option i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
   }
   small {
     display: block;

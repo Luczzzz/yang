@@ -1309,7 +1309,7 @@ export function workflow(db: Database, rawActor: Actor) {
       let personId: string | null = null
       if (input.personId) {
         const person = db.rows.find((row) => row.id === input.personId)
-        if (person?.kind !== 'person' || !person.active) throw Error('请选择启用中的人员档案')
+        if (person?.kind !== 'person' || !person.active) throw Error('请选择启用中的重点人员')
         personId = person.id
       }
       const alert: WorkflowAlert = {
@@ -1350,7 +1350,7 @@ export function workflow(db: Database, rawActor: Actor) {
       if (alert.identityStatus === '身份无法确认') throw Error('请先重新打开核实')
       if (alert.identityStatus !== '待核实') throw Error('仅待核实状态的预警可以关联人员')
       const person = db.rows.find((row) => row.id === personId)
-      if (person?.kind !== 'person' || !person.active) throw Error('请选择启用中的人员档案')
+      if (person?.kind !== 'person' || !person.active) throw Error('请选择启用中的重点人员')
       alert.personId = person.id
       alert.identityStatus = '待评估'
       alert.updatedAt = now

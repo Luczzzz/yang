@@ -11,12 +11,15 @@
     units
   } from '@/business/model'
   import { useBusiness } from '@/business/store'
+  import { compressPhoto } from '@/business/photo'
   const props = defineProps<{ row: Entry; mode: 'detail' | 'edit' }>()
   const emit = defineEmits(['close', 'created'])
   const store = useBusiness()
   const visible = ref(true)
   const mode = ref(props.mode)
   const form = ref<Entry>(JSON.parse(JSON.stringify(props.row)))
+  const photoInput = ref<HTMLInputElement | null>(null)
+  const photoBusy = ref(false)
   const selected = computed(() =>
     store.people.filter((p) => p.active || ('personId' in props.row && props.row.personId === p.id))
   )
@@ -27,7 +30,7 @@
   )
   const fields = computed(() => {
     const r = props.row
-    const basic = { 编号: r.id, 业务维度: r.category }
+    const basic = { 编号: r.id, ...('category' in r ? { 业务维度: r.category } : {}) }
     const person = 'personId' in r ? store.byId.get(r.personId) : undefined
     const display = person
       ? `${person.name} · ${person.id}${person.active ? '' : '（已停用）'}`
@@ -35,11 +38,18 @@
     switch (r.kind) {
       case 'person':
         return {
-          ...basic,
+          编号: r.id,
           姓名: r.name,
           性别: r.sex,
           年龄: `${r.age} 岁`,
+          关注标签: r.tags.join('、'),
+          身份证号码: r.nationalId || '未填写',
           户籍地: r.place,
+          现居住地址: r.currentAddress || '未填写',
+          在读学校: r.school || '未填写',
+          班级: r.schoolClass || '未填写',
+          班主任联系电话: r.teacherPhone || '未填写',
+          监护人联系电话: r.guardianPhone || '未填写',
           管控状态: r.care,
           责任单位: r.unit,
           档案状态: status(r),
@@ -71,6 +81,22 @@
         return basic
     }
   })
+  async function onPhotoChange(event: Event) {
+    const input = event.target as HTMLInputElement
+    const file = input.files?.[0]
+    input.value = ''
+    const target = form.value
+    if (!file || target.kind !== 'person') return
+    photoBusy.value = true
+    try {
+      target.photo = await compressPhoto(file)
+      ElMessage.success('照片已处理，保存后生效')
+    } catch (error) {
+      ElMessage.error(error instanceof Error ? error.message : '照片处理失败')
+    } finally {
+      photoBusy.value = false
+    }
+  }
   function submit() {
     const row = form.value
     const ok = store.commit((db) => save(db, row))
@@ -92,7 +118,7 @@
     <div class="record">
       <ElForm v-if="mode === 'edit'" label-position="top" @submit.prevent="submit()">
         <p class="notice">仅限本地演示，请勿填写真实个人信息。</p>
-        <ElFormItem label="业务维度" required
+        <ElFormItem v-if="form.kind !== 'person'" label="业务维度" required
           ><ElSelect v-model="form.category"
             ><ElOption v-for="c in categories" :key="c" :value="c" /></ElSelect
         ></ElFormItem>
@@ -105,7 +131,7 @@
             v-model="form.personId"
             filterable
             placeholder="按姓名或档案编号选择"
-            no-data-text="请先新增或启用人员档案"
+            no-data-text="请先新增或启用重点人员"
             ><ElOption
               v-for="p in selected"
               :key="p.id"
@@ -123,6 +149,11 @@
           ><ElDatePicker v-model="form.date" type="date" value-format="YYYY-MM-DD"
         /></ElFormItem>
         <template v-if="form.kind === 'person'">
+          <ElFormItem label="关注标签" required
+            ><ElSelect v-model="form.tags" multiple placeholder="请选择一个或多个关注标签">
+              <ElOption v-for="c in categories" :key="c" :value="c" />
+            </ElSelect>
+          </ElFormItem>
           <ElFormItem label="性别" required
             ><ElRadioGroup v-model="form.sex"
               ><ElRadio value="女">女</ElRadio><ElRadio value="男">男</ElRadio></ElRadioGroup
@@ -130,6 +161,50 @@
           >
           <ElFormItem label="年龄" required
             ><ElInputNumber v-model="form.age" :min="0" :max="17" :precision="0"
+          /></ElFormItem>
+          <ElFormItem label="照片">
+            <div class="photo-edit">
+              <div class="photo-preview">
+                <img
+                  v-if="form.photo"
+                  :src="form.photo"
+                  :alt="`${form.name || '重点人员'}的照片`"
+                />
+                <span v-else>{{ (form.name || '照').slice(0, 1) }}</span>
+              </div>
+              <div class="photo-actions">
+                <input
+                  ref="photoInput"
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  @change="onPhotoChange"
+                />
+                <ElButton :loading="photoBusy" @click="photoInput?.click()">{{
+                  form.photo ? '更换照片' : '选择照片'
+                }}</ElButton>
+                <ElButton v-if="form.photo" @click="form.photo = ''">移除照片</ElButton>
+                <p>支持常见图片格式，不超过 8MB，将在浏览器本地压缩保存。</p>
+              </div>
+            </div>
+          </ElFormItem>
+          <ElFormItem label="身份证号码"
+            ><ElInput v-model.trim="form.nationalId" maxlength="18" placeholder="选填"
+          /></ElFormItem>
+          <ElFormItem label="现居住地址"
+            ><ElInput v-model.trim="form.currentAddress" maxlength="120" placeholder="选填"
+          /></ElFormItem>
+          <ElFormItem label="在读学校"
+            ><ElInput v-model.trim="form.school" maxlength="60" placeholder="选填"
+          /></ElFormItem>
+          <ElFormItem label="班级"
+            ><ElInput v-model.trim="form.schoolClass" maxlength="40" placeholder="选填"
+          /></ElFormItem>
+          <ElFormItem label="班主任联系电话"
+            ><ElInput v-model.trim="form.teacherPhone" maxlength="20" placeholder="选填"
+          /></ElFormItem>
+          <ElFormItem label="监护人联系电话"
+            ><ElInput v-model.trim="form.guardianPhone" maxlength="20" placeholder="选填"
           /></ElFormItem>
           <ElFormItem label="管控状态" required
             ><ElSelect v-model="form.care"
@@ -211,5 +286,41 @@
   }
   .record :deep(.el-date-editor) {
     width: 100%;
+  }
+  .photo-edit {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    width: 100%;
+  }
+  .photo-preview {
+    width: 88px;
+    height: 106px;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    background: var(--el-fill-color-light);
+    color: var(--el-color-primary);
+    font-size: 28px;
+    font-weight: 600;
+  }
+  .photo-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .photo-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .photo-actions p {
+    width: 100%;
+    margin: 0;
+    color: var(--el-text-color-regular);
+    font-size: 12px;
+    line-height: 1.6;
   }
 </style>

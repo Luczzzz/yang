@@ -24,25 +24,37 @@ export function seed(base = Date.now()): Database {
   const types = categories.flatMap((category) =>
     alertTypes[category].map((type) => ({ category, type }))
   )
-  const people = names.map((name, i) =>
-    save(
+  const people = names.map((name, i) => {
+    const primary = types[i % 10].category
+    const secondary = types[(i + 3) % 10].category
+    const tags = [...new Set<Category>([primary, ...(i % 4 === 0 ? [secondary] : [])])]
+    const row = save(
       db,
       {
         kind: 'person',
         id: '',
         updatedAt: '',
-        category: types[i % 10].category,
+        tags,
         name,
         age: 10 + (i % 8),
         sex: i % 2 ? '男' : '女',
         place: `松阳县${towns[i % 7]}`,
+        photo: '',
+        nationalId: `3311242014${String(100000 + i * 137).padStart(8, '0')}`,
+        currentAddress: `松阳县${towns[(i + 2) % 7]}${100 + i}号`,
+        school: `松阳县第${(i % 3) + 1}中学`,
+        schoolClass: `${7 + (i % 6)}年级${(i % 5) + 1}班`,
+        teacherPhone: `0578-8${String(1000000 + i).slice(-7)}`,
+        guardianPhone: `1380000${String(1000 + i).slice(-4)}`,
         unit: units[i % 6],
         care: careStates[i % 4],
         active: true
       },
       ago(46000 + i * 60)
     )
-  )
+    if (row.kind !== 'person') throw Error('初始重点人员数据格式错误')
+    return row
+  })
   const activities: [Category, string][] = [
     ['防性侵', '自护教育进校园'],
     ['防犯罪', '少年法治课堂'],
@@ -75,7 +87,7 @@ export function seed(base = Date.now()): Database {
         kind: 'visit',
         id: '',
         updatedAt: '',
-        category: people[i].category,
+        category: people[i].tags[0],
         date: time.slice(0, 10),
         personId: people[i].id,
         visitor: ['社区民警', '网格员', '社工', '学校教师'][i % 4],
