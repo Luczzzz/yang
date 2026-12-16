@@ -1,8 +1,29 @@
-# 阳光沐苗智能管控应用 · 可视化大屏
+# 阳光沐苗智能管控应用 · 可视化大屏与业务管理
 
-以根目录 `阳光沐苗.html` 为视觉和交互基准的 Vue 3 单页前端。静态稿保留用于对照，不参与打包。所有业务数据均为本地演示数据，无后台管理端、接口服务或数据库。
+两个独立的 Vue 3 前端。根目录是以 `阳光沐苗.html` 为基准的大屏，静态稿仅用于对照；`admin/` 是单一管理员视角的业务后台。两端使用独立的演示数据，**后台修改不会改变大屏指标或流水**。未接入真实登录、服务端权限、接口或数据库，请勿录入真实人员信息。
 
-## 运行
+## 运行后台
+
+推荐 Node.js 24 和 Corepack。在独立终端运行：
+
+```sh
+cd admin
+corepack pnpm install --frozen-lockfile
+corepack pnpm dev
+```
+
+打开 <http://localhost:3006/admin/>，无需登录。右上角「可视化大屏」默认前往 `http://localhost:5173/`，需另行启动大屏；端口不同时可在 `admin/.env.development.local` 设置 `VITE_SCREEN_URL` 并重启后台。
+
+- 预警处置：按业务维度、等级、状态和关键词筛选。高风险时限为 2 小时，其他为 24 小时。选择责任单位并填写说明后，可仅记进展，或按「待处置 → 处置中 → 已办结」推进；详情保留处置记录。
+- 人员档案：停用不删除历史记录，停用人员不能关联到新预警或走访。启用状态与管控状态分开维护。
+- 宣教活动、走访记录：可新增、编辑、查看和删除。活动区分场次与覆盖人次；走访区分去重人数与走访次数。各页统计随筛选条件变化。
+- 后台数据保存在当前浏览器当前来源的 localStorage。右上角「管理员 → 恢复初始演示数据」会重置四个工作区。列表「重置」只清除筛选。
+
+在 `admin/` 运行 `corepack pnpm test` 执行业务测试，`corepack pnpm build` 构建并检查类型。部署时将根目录 `dist/` 发布到 `/`，再将 `admin/dist/` 的内容发布到 `/admin/`。后台使用哈希路由，生产环境的大屏链接默认为 `/`。
+
+后台基于 [Art Design Pro 免费版 f3aaf58](https://github.com/Daymychen/art-design-pro/tree/f3aaf58eec1a0e988f162352c33862327a484f95) 的 `clean:dev` 脚手架，保留 [MIT 许可](admin/LICENSE)。业务逻辑在 `admin/src/business/`，页面位于 `admin/src/views/business/`，菜单和路由见 `admin/src/router/routes/staticRoutes.ts`。术语见 [GLOSSARY.md](GLOSSARY.md)。
+
+## 运行大屏
 
 使用 Node.js 22.12+ 或 24 和 npm。在项目根目录执行以下命令，打开终端打印的本地地址。
 
