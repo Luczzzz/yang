@@ -166,7 +166,7 @@ test('并行刷新共用同一请求，编辑表单 revision 不被轮询推进'
 
 test('不确定提交核对时等待旧刷新并发起新的任务读取', async () => {
   let releaseOld: (() => void) | undefined
-  let reads = 0
+  let reads = 0, commands = 0
   const completed = { ...task, state: '已办结', permissions: { ...task.permissions, canAddFollowUp: true } } as TaskView
   const client = createMobileClient({ storage: memoryStorage(), fetch: async (url) => {
     if (url === '/api/auth/me') return Response.json({ actor, csrfToken: 'csrf' })
@@ -175,6 +175,7 @@ test('不确定提交核对时等待旧刷新并发起新的任务读取', async
       if (reads === 2) { await new Promise<void>(resolve => { releaseOld = resolve }); return Response.json(projection(1)) }
       return Response.json(projection(2, [{ ...completed, followUps: [{ id: 'GJ-1', note: '已保存', at: '2026-04-08 12:00', operator: actor }] }]))
     }
+    commands++
     throw new TypeError('response lost')
   } })
   await client.restore(); client.openForm('RW-1', 'addFollowUp'); client.saveDraft({ note: '已保存' })
@@ -187,11 +188,12 @@ test('不确定提交核对时等待旧刷新并发起新的任务读取', async
   assert.equal(client.state.tasks[0].followUps[0].note, '已保存')
   assert.equal(client.state.form?.verifiedRevision, 2)
   assert.equal(client.state.form?.uncertain, true)
+  assert.equal(commands, 1)
 })
 
-test('结果不明时丢弃旧轮询结果并用最新记录核实提交', async () => {
+test('结果不明时丢弃旧轮询结果，且核实失败时继续禁止重试', async () => {
   let releaseOld: (() => void) | undefined
-  let reads = 0, writeAttempted = false
+  let reads = 0, writeAttempted = false, commands = 0
   const completed = { ...task, state: '已办结', permissions: { ...task.permissions, canAddFollowUp: true } } as TaskView
   const client = createMobileClient({ storage: memoryStorage(), fetch: async (url) => {
     if (url === '/api/auth/me') return Response.json({ actor, csrfToken: 'csrf' })
@@ -201,7 +203,7 @@ test('结果不明时丢弃旧轮询结果并用最新记录核实提交', async
       if (reads === 2) { await new Promise<void>(resolve => { releaseOld = resolve }); return Response.json(projection(1, [completed])) }
       return Response.json({ message: 'offline' }, { status: 503 })
     }
-    writeAttempted = true
+    writeAttempted = true; commands++
     throw new TypeError('response lost')
   } })
   await client.restore(); client.openForm('RW-1', 'addFollowUp'); client.saveDraft({ note: '可能已提交' })
@@ -210,8 +212,28 @@ test('结果不明时丢弃旧轮询结果并用最新记录核实提交', async
   const submit = client.submit()
   while (!writeAttempted) await new Promise(resolve => setTimeout(resolve, 0))
   releaseOld(); await Promise.all([stale, submit])
+  assert.equal(reads, 3)
   assert.equal(client.state.form?.verifiedRevision, undefined)
   assert.equal(client.state.form?.uncertain, true)
+  assert.equal(commands, 1)
+  assert.match(client.state.error, /暂停重复提交/)
+})
+
+test('浏览器拒绝访问 localStorage 时界面仍可更新并提示临时存储不可用', async () => {
+  const storage = {
+    get length(): number { throw new Error('blocked') },
+    key: () => null, getItem: () => null, setItem: () => { throw new Error('blocked') }, removeItem: () => {}
+  }
+  const client = createMobileClient({ storage, fetch: async (url) => {
+    if (url === '/api/auth/me') return Response.json({ actor, csrfToken: 'csrf' })
+    return Response.json(projection())
+  } })
+  await client.restore()
+  client.openForm('RW-1', 'submitResponse')
+  client.saveDraft({ explanation: '仍然可以继续填写' })
+  assert.equal(client.state.form?.draft.explanation, '仍然可以继续填写')
+  assert.match(client.state.storageWarning, /无法临时保存/)
+  assert.deepEqual(client.savedDrafts(), [])
 })
 
 test('草稿列表可发现无权访问任务的残留内容并清除', async () => {

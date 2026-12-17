@@ -55,6 +55,16 @@ export function createMobileClient(options: Options) {
   const storageTry = <T>(action: () => T): T | undefined => {
     try { return action() } catch { state.storageWarning = '浏览器无法临时保存内容，请保持当前页面打开'; return undefined }
   }
+  function hasSavedDraft(actorId?: string): boolean {
+    const prefix = actorId ? draftPrefix(actorId) : 'ym-mobile-draft:'
+    return storageTry(() => {
+      for (let i = 0; i < options.storage.length; i++) {
+        const key = options.storage.key(i)
+        if (key?.startsWith(prefix) && options.storage.getItem(key)) return true
+      }
+      return false
+    }) ?? false
+  }
   function persist() {
     if (!state.actor || !state.form) return
     const { taskId, kind } = state.form
@@ -140,8 +150,10 @@ export function createMobileClient(options: Options) {
       if (data.actor.role === 'responsible') await refresh(true)
     } catch (error) {
       if (epoch !== generation) return
-      if (error instanceof RequestError && error.status === 401) expire('')
-      else state.error = '无法连接服务，请检查网络后重试'
+      if (error instanceof RequestError && error.status === 401) {
+        const draftsExist = hasSavedDraft(state.actor?.role === 'responsible' ? state.actor.id : undefined)
+        expire(draftsExist ? '登录状态已失效，请重新登录；未提交内容已保留' : '')
+      } else state.error = '无法连接服务，请检查网络后重试'
     } finally { state.ready = true; state.busy = false; notify() }
   }
   async function login(username: string, password: string) {
@@ -174,7 +186,11 @@ export function createMobileClient(options: Options) {
   }
   function saveDraft(draft: Draft) {
     if (!state.form || !state.actor || state.busy) return
-    state.form.draft = { ...draft }; persist(); notify()
+    state.form.draft = { ...draft }
+    const task = state.tasks.find(item => item.id === state.form?.taskId)
+    if (task && state.error === validateDraft(state.form.kind, state.form.draft, task)) state.error = ''
+    if (state.error === '网络异常，尚未提交，请检查连接后重试') state.error = ''
+    persist(); notify()
   }
   function closeForm() {
     if (state.busy) return
@@ -198,24 +214,26 @@ export function createMobileClient(options: Options) {
   }
   function savedDrafts(): Array<{ taskId: string; kind: FormKind }> {
     if (!state.actor) return []
-    const prefix = draftPrefix(state.actor.id)
-    const drafts: Array<{ taskId: string; kind: FormKind }> = []
-    for (let i = 0; i < options.storage.length; i++) {
-      const key = options.storage.key(i)
-      if (!key?.startsWith(prefix)) continue
-      const suffix = key.slice(prefix.length)
-      const split = suffix.lastIndexOf(':')
-      if (split < 0) continue
-      const kind = suffix.slice(split + 1) as FormKind
-      if (!['submitResponse', 'requestExtension', 'addFollowUp'].includes(kind)) continue
-      try {
-        const saved = JSON.parse(options.storage.getItem(key) || '{}') as SavedForm
-        if (Object.values(saved.draft ?? {}).some(value => typeof value === 'string' && value.trim())) {
-          drafts.push({ taskId: decodeURIComponent(suffix.slice(0, split)), kind })
-        }
-      } catch { /* 略过损坏草稿 */ }
-    }
-    return drafts
+    return storageTry(() => {
+      const prefix = draftPrefix(state.actor!.id)
+      const drafts: Array<{ taskId: string; kind: FormKind }> = []
+      for (let i = 0; i < options.storage.length; i++) {
+        const key = options.storage.key(i)
+        if (!key?.startsWith(prefix)) continue
+        const suffix = key.slice(prefix.length)
+        const split = suffix.lastIndexOf(':')
+        if (split < 0) continue
+        const kind = suffix.slice(split + 1) as FormKind
+        if (!['submitResponse', 'requestExtension', 'addFollowUp'].includes(kind)) continue
+        try {
+          const saved = JSON.parse(options.storage.getItem(key) || '{}') as SavedForm
+          if (Object.values(saved.draft ?? {}).some(value => typeof value === 'string' && value.trim())) {
+            drafts.push({ taskId: decodeURIComponent(suffix.slice(0, split)), kind })
+          }
+        } catch { /* 略过损坏草稿 */ }
+      }
+      return drafts
+    }) ?? []
   }
   function savedDraftKinds(taskId: string): FormKind[] {
     if (!state.actor) return []
