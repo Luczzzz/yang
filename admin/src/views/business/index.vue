@@ -2,7 +2,7 @@
   import { Plus, Search, RefreshLeft } from '@element-plus/icons-vue'
   import { useRoute, useRouter } from 'vue-router'
   import { useBusiness } from '@/business/store'
-  import { categories, draft, labels, outcomes, status, toggleOrDelete } from '@/business/model'
+  import { categories, draft, labels, outcomes, status } from '@/business/model'
   import type { Category, Entry, Kind } from '@/business/model'
   import RecordDrawer from './RecordDrawer.vue'
   import PersonDetail from './PersonDetail.vue'
@@ -128,8 +128,9 @@
       `${action(row)}${labels[row.kind]}「${nameOf(row)}」？`,
       { type: 'warning', confirmButtonText: `确认${action(row)}`, cancelButtonText: '取消' }
     ).catch(() => false)
-    if (yes && store.commit((db) => toggleOrDelete(db, row.id)))
-      ElMessage.success(`已${action(row)}`)
+    if (!yes) return
+    const ok = await store.runCommand('toggleOrDelete', { id: row.id })
+    if (ok) ElMessage.success(`已${action(row)}`)
   }
 </script>
 <template>
@@ -153,7 +154,7 @@
     >
     <ElAlert
       v-if="store.failure"
-      title="无法读取本地演示数据。请检查浏览器存储权限，或从身份菜单恢复初始演示数据。"
+      title="无法读取共享业务数据。请检查网络连接，稍后会自动重试或可重新登录。"
       type="error"
       :closable="false"
     />

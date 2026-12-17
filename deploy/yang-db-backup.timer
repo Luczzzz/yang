@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the daily MySQL backup once a day
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

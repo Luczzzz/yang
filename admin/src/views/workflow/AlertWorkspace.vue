@@ -131,20 +131,17 @@
     }
     registerOpen.value = true
   }
-  function submitRegister() {
+  async function submitRegister() {
     const form = registerForm.value
-    const ok = store.runWorkflow((flow) => {
-      flow.registerAlert(
-        {
-          source: { department: form.department, recordId: form.recordId },
-          category: form.category,
-          level: form.level,
-          time: form.time,
-          place: form.place,
-          personId: form.personId || null
-        },
-        localTime()
-      )
+    const ok = await store.runCommand('registerAlert', {
+      input: {
+        source: { department: form.department, recordId: form.recordId },
+        category: form.category,
+        level: form.level,
+        time: form.time,
+        place: form.place,
+        personId: form.personId || null
+      }
     })
     if (!ok) return
     ElMessage.success('已登记预警')
@@ -173,7 +170,7 @@
     </div>
     <ElAlert
       v-if="store.failure"
-      title="无法读取本地演示数据。请检查浏览器存储权限，或从身份菜单恢复初始演示数据。"
+      title="无法读取共享业务数据。请检查网络连接，稍后会自动重试或可重新登录。"
       type="error"
       :closable="false"
     />
@@ -309,7 +306,7 @@
       :close-on-click-modal="false"
     >
       <ElForm label-position="top" class="drawer-form" @submit.prevent="submitRegister">
-        <p class="notice">每条来源记录单独形成预警；仅限本地演示，请勿填写真实个人信息。</p>
+        <p class="notice">每条来源记录单独形成预警；仅限共享演示，请勿填写真实个人信息。</p>
         <ElFormItem label="来源部门" required
           ><ElInput
             v-model.trim="registerForm.department"

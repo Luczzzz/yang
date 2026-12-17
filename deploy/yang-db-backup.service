@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily full MySQL backup for the shared demo
+After=mysqld.service
+Requires=mysqld.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/yang-db-backup.sh
+Nice=10
+IOSchedulingClass=idle

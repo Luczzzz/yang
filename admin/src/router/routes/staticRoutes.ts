@@ -63,6 +63,14 @@ const sections: BusinessSection[] = [
     roles: ['platform_admin'],
     kind: 'visit',
     component: () => import('@/views/business/index.vue')
+  },
+  {
+    name: 'accounts',
+    path: '/accounts',
+    title: '测试账号',
+    icon: 'UserFilled',
+    roles: ['platform_admin'],
+    component: () => import('@/views/accounts/index.vue')
   }
 ]
 
@@ -85,7 +93,19 @@ export function canAccessPath(path: string, role: Role) {
   return !menu || menu.meta.roles.includes(role)
 }
 
+export const LOGIN_PATH = '/login'
+
 export const staticRoutes: RouteRecordRaw[] = [
+  {
+    path: LOGIN_PATH,
+    name: 'Login',
+    component: () => import('@/views/login/index.vue'),
+    meta: { title: '登录', public: true, isFullPage: true }
+  },
+  {
+    path: '/auth/login',
+    redirect: LOGIN_PATH
+  },
   {
     path: '/',
     component: () => import('@/views/index/index.vue'),

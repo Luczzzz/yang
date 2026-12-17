@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import Metric from './Metric.vue'
 import { DIMS } from '../data/alerts.js'
+import { metricSource } from '../data/liveMetrics.js'
 
 const dim = defineModel({ type: String, required: true })
 const scopes = [
@@ -177,7 +178,50 @@ const groupsByDim = {
     },
   ],
 }
-const groups = computed(() => groupsByDim[dim.value] ?? groupsByDim.all)
+/* 给每个分组与指标标注数据来源：shared（共享 API）或 demo（静态演示数据） */
+const groups = computed(() =>
+  (groupsByDim[dim.value] ?? groupsByDim.all).map((group) => {
+    const items = group.items.map((item) => ({
+      ...item,
+      /* 预警/处置对数在后台没有对应口径，一律按演示数据展示 */
+      source: item.pairs ? 'demo' : metricSource(item.path),
+    }))
+    const sharedItems = items.filter((item) => item.source === 'shared')
+    return {
+      ...group,
+      items,
+      sharedCount: sharedItems.length,
+      demoCount: items.length - sharedItems.length,
+      source: sharedItems.length === 0 ? 'demo' : sharedItems.length === items.length ? 'shared' : 'mixed',
+    }
+  }),
+)
+const sourceLabel = (group) =>
+  group.source === 'shared'
+    ? '共享数据'
+    : group.source === 'mixed'
+      ? `共享 ${group.sharedCount} · 演示 ${group.demoCount}`
+      : '演示数据'
+const sourceTitle = (group) =>
+  group.source === 'shared'
+    ? '该组指标来自共享演示环境的后台实体统计'
+    : group.source === 'mixed'
+      ? `共享数据：${group.items
+          .filter((item) => item.source === 'shared')
+          .map((item) => item.label)
+          .join('、')}；演示数据：${group.items
+          .filter((item) => item.source === 'demo')
+          .map((item) => item.label)
+          .join('、')}`
+      : '该组指标为合成演示数据，后台没有对应实体或口径'
+const chipClass = (group, item) =>
+  group.source === 'mixed' ? { pair: item.pairs, shared: item.source === 'shared', demo: item.source === 'demo' } : { pair: item.pairs }
+const chipTitle = (group, item) =>
+  group.source !== 'mixed'
+    ? undefined
+    : item.source === 'shared'
+      ? '共享数据：来自后台实体统计'
+      : '演示数据：后台没有对应实体或口径'
 const colsFor = (group) => {
   if (group.items.some((item) => item.pairs)) return 1
   const n = group.items.length
@@ -216,9 +260,16 @@ const colsFor = (group) => {
         <div v-for="group in groups" :key="group.title" class="kpi-group">
           <div class="kpi-group-h">
             <i v-if="group.no" class="no">{{ group.no }}.</i><span>{{ group.title }}</span>
+            <span class="data-tag" :class="group.source" :title="sourceTitle(group)">{{ sourceLabel(group) }}</span>
           </div>
           <div class="kpi-items" :style="{ gridTemplateColumns: `repeat(${colsFor(group)}, minmax(0, 1fr))` }">
-            <div v-for="item in group.items" :key="item.label" class="kpi-chip" :class="{ pair: item.pairs }">
+            <div
+              v-for="item in group.items"
+              :key="item.label"
+              class="kpi-chip"
+              :class="chipClass(group, item)"
+              :title="chipTitle(group, item)"
+            >
               <span class="lb">{{ item.label }}</span>
               <span v-if="item.pairs" class="pv">
                 <span v-for="p in item.pairs" :key="p.path" class="pvi">

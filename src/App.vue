@@ -10,6 +10,7 @@ import DialogFrame from './components/DialogFrame.vue'
 import DetailTable from './components/DetailTable.vue'
 import AlertDetail from './components/AlertDetail.vue'
 import { demo, NOANIM } from './demo.js'
+import { startScreenSync, stopScreenSync } from './data/screenSync.js'
 import { TIP_MAP } from './data/metrics.js'
 import { detailFor } from './data/details.js'
 import { mapFull, DIMS } from './data/alerts.js'
@@ -35,6 +36,7 @@ provide('openTip', openTip)
 provide('progress', progress)
 let timer, frame
 onMounted(() => {
+  startScreenSync()
   timer = setInterval(() => (clock.value = clockTime()), 1000)
   if (!NOANIM) {
     const start = performance.now()
@@ -50,6 +52,7 @@ onMounted(() => {
   if (demo.has('helptip')) openTip(demo.get('helptip') || 'totalWcn')
 })
 onBeforeUnmount(() => {
+  stopScreenSync()
   clearInterval(timer)
   cancelAnimationFrame(frame)
 })

@@ -7,7 +7,13 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test"
+    "test": "node --test",
+    "server:dev": "npm --prefix server run dev",
+    "server:start": "npm --prefix server run start",
+    "server:migrate": "npm --prefix server run migrate",
+    "server:bootstrap": "npm --prefix server run bootstrap",
+    "server:typecheck": "npm --prefix server run typecheck",
+    "server:test": "npm --prefix server test"
   },
   "dependencies": {
     "echarts": "5.5.0",

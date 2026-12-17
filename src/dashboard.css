@@ -2019,3 +2019,138 @@ button:focus-visible {
 .scope-tab:focus-visible {
   outline-color: var(--scope-color);
 }
+
+/* ==================== 数据来源标注（共享 API / 演示数据） ==================== */
+.data-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0;
+  white-space: nowrap;
+  flex: none;
+}
+.data-tag.shared {
+  color: #7be3a2;
+  background: rgba(103, 194, 58, 0.12);
+  border: 1px solid rgba(103, 194, 58, 0.45);
+}
+.data-tag.demo,
+.data-tag.mixed {
+  color: #ffd98e;
+  background: rgba(250, 173, 20, 0.12);
+  border: 1px solid rgba(250, 173, 20, 0.45);
+}
+.kpi-group-h .data-tag {
+  margin-left: auto;
+}
+/* 同一分组内混有共享与演示指标时，用边框与标签色区分两类指标 */
+.kpi-chip.shared {
+  border-color: rgba(103, 194, 58, 0.55);
+}
+.kpi-chip.shared .lb {
+  color: #a9e7bd;
+}
+.kpi-chip.demo {
+  border-style: dashed;
+  border-color: rgba(250, 173, 20, 0.55);
+}
+.kpi-chip.demo .lb {
+  color: #d8b478;
+}
+.p-hd .data-tag {
+  margin-left: 4px;
+}
+.feed-hd .data-tag {
+  font-size: 10.5px;
+}
+.map-ovl .data-tag {
+  font-size: 10.5px;
+}
+/* 共享数值没有本地明细可点，不显示可点击样式 */
+[data-bind].clk[data-source='shared'] {
+  cursor: default;
+  text-decoration: none;
+}
+[data-bind].clk[data-source='shared']:hover {
+  filter: none;
+  text-decoration: none;
+}
+
+/* 顶部数据来源状态胶囊 */
+.hd-status {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: 200px;
+}
+.data-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(250, 173, 20, 0.42);
+  background: rgba(250, 173, 20, 0.08);
+  color: #ffd98e;
+  line-height: 1.35;
+  cursor: default;
+}
+.data-status.shared {
+  border-color: rgba(103, 194, 58, 0.42);
+  background: rgba(103, 194, 58, 0.08);
+  color: #7be3a2;
+}
+.data-status.auth {
+  border-color: rgba(64, 158, 255, 0.5);
+  background: rgba(64, 158, 255, 0.1);
+  color: #9fd4ff;
+  text-decoration: none;
+  cursor: pointer;
+}
+.data-status.auth:hover {
+  border-color: rgba(120, 200, 255, 0.85);
+  background: rgba(64, 158, 255, 0.18);
+  color: #d6efff;
+}
+.data-status .ds-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+  animation: liveblink 1.6s ease-in-out infinite;
+}
+.data-status .ds-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.data-status .ds-main {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.data-status .ds-main em {
+  font-style: normal;
+  font-weight: 400;
+  font-size: 11px;
+  opacity: 0.85;
+}
+.data-status .ds-sub {
+  font-family: var(--num);
+  font-size: 10.5px;
+  letter-spacing: 0;
+  color: #7299bb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

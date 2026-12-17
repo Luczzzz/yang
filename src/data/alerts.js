@@ -8,6 +8,9 @@ export const DIMS = {
 }
 /* 未筛选（默认）：地图与流水按时间倒序展示全部预警；点 Tab 后只看所选类型 */
 const DIM_ALL = { n: '全部', icon: 'i-dots', color: '#5CD5FF' }
+/* 共享 API 流水未给出可识别业务维度时的占位，不冒充任一真实维度 */
+const DIM_UNKNOWN = { n: '未分类', icon: 'i-dots', color: '#8fb6d9' }
+export const dimOf = (d) => DIMS[d] ?? DIM_UNKNOWN
 export const dimCfg = (d) => (d === 'all' ? DIM_ALL : DIMS[d])
 const MAP_TYPES = [
   {

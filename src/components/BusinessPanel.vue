@@ -61,7 +61,12 @@ const warnChart = computed(() => {
       <section class="business-column side-pane charts-pane on">
         <Corners />
         <div class="panel chart-panel">
-          <PanelHeading icon="i-chart" :title="data.growth.title" />
+          <PanelHeading
+            icon="i-chart"
+            :title="data.growth.title"
+            tag="演示数据"
+            tag-title="后台没有人员历史快照，增长趋势与同比/环比为合成演示数据"
+          />
           <div class="chart-hd-row">
             <div class="chart-kpis">
               <span class="chart-kpi"><i>本月</i><b>{{ growthStats.latest }}</b>人</span>
@@ -73,7 +78,12 @@ const warnChart = computed(() => {
         </div>
 
         <div class="panel chart-panel">
-          <PanelHeading icon="i-bell" :title="data.warn.title" />
+          <PanelHeading
+            icon="i-bell"
+            :title="data.warn.title"
+            tag="演示数据"
+            tag-title="后台没有历史月度快照，预警与处置趋势为合成演示数据"
+          />
           <div class="chart-hd-row">
             <div class="chart-kpis">
               <span class="chart-kpi"><i>本月预警</i><b>{{ warnStats.latest }}</b>条</span>

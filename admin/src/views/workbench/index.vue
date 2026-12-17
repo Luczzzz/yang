@@ -306,7 +306,7 @@
 
     <ElAlert
       v-if="store.failure"
-      title="无法读取本地演示数据。请检查浏览器存储权限，或从身份菜单恢复初始演示数据。"
+      title="无法读取共享业务数据。请检查网络连接，稍后会自动重试或可重新登录。"
       type="error"
       :closable="false"
     />

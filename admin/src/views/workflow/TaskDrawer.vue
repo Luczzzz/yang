@@ -10,6 +10,9 @@
   const visible = ref(true)
   const now = useNow({ interval: 30000 })
   const task = computed(() => store.tasks.find((item) => item.id === props.taskId))
+  // 抽屉打开期间冻结轮询并固定基准 revision，跨会话改动返回 409 而不是被轮询静默覆盖。
+  onMounted(() => store.beginEdit())
+  onUnmounted(() => store.endEdit())
 
   const assignAssigneeId = ref('')
   const assignReason = ref('')
@@ -125,26 +128,31 @@
     )
   })
 
-  function submit(action: () => boolean, message: string) {
-    if (!action()) return false
-    ElMessage.success(message)
-    return true
+  const submitting = ref(false)
+  async function submit(action: () => Promise<boolean>, message: string) {
+    if (submitting.value) return false
+    submitting.value = true
+    try {
+      const ok = await action()
+      if (!ok) return false
+      ElMessage.success(message)
+      return true
+    } finally {
+      submitting.value = false
+    }
   }
-  function submitAssign() {
+  async function submitAssign() {
     const current = task.value
     if (!current) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.assignTask(
-            current.id,
-            {
-              assigneeId: assignAssigneeId.value,
-              ...(assignReason.value.trim() ? { reason: assignReason.value.trim() } : {})
-            },
-            localTime()
-          )
-        ),
+        store.runCommand('assignTask', {
+          taskId: current.id,
+          input: {
+            assigneeId: assignAssigneeId.value,
+            ...(assignReason.value.trim() ? { reason: assignReason.value.trim() } : {})
+          }
+        }),
       '已指派责任人，任务进入办理中'
     )
     if (ok) {
@@ -152,18 +160,15 @@
       assignReason.value = ''
     }
   }
-  function submitReassign() {
+  async function submitReassign() {
     const current = task.value
     if (!current) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.reassignTask(
-            current.id,
-            { assigneeId: reassignAssigneeId.value, reason: reassignReason.value },
-            localTime()
-          )
-        ),
+        store.runCommand('reassignTask', {
+          taskId: current.id,
+          input: { assigneeId: reassignAssigneeId.value, reason: reassignReason.value }
+        }),
       '已改派责任人'
     )
     if (ok) {
@@ -171,18 +176,15 @@
       reassignReason.value = ''
     }
   }
-  function submitChangeUnit() {
+  async function submitChangeUnit() {
     const current = task.value
     if (!current) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.changeTaskUnit(
-            current.id,
-            { unit: changeUnit.value, reason: changeReason.value },
-            localTime()
-          )
-        ),
+        store.runCommand('changeTaskUnit', {
+          taskId: current.id,
+          input: { unit: changeUnit.value, reason: changeReason.value }
+        }),
       '已调整任务归属单位'
     )
     if (ok) {
@@ -190,22 +192,19 @@
       changeReason.value = ''
     }
   }
-  function submitResponse() {
+  async function submitResponse() {
     const current = task.value
     if (!current) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.submitResponse(
-            current.id,
-            {
-              explanation: responseExplanation.value,
-              result: responseResult.value,
-              ...(responseReason.value.trim() ? { reason: responseReason.value.trim() } : {})
-            },
-            localTime()
-          )
-        ),
+        store.runCommand('submitResponse', {
+          taskId: current.id,
+          input: {
+            explanation: responseExplanation.value,
+            result: responseResult.value,
+            ...(responseReason.value.trim() ? { reason: responseReason.value.trim() } : {})
+          }
+        }),
       '已提交任务反馈，等待审核'
     )
     if (ok) {
@@ -214,21 +213,18 @@
       responseReason.value = ''
     }
   }
-  function submitReview() {
+  async function submitReview() {
     const current = task.value
     if (!current) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.reviewTask(
-            current.id,
-            {
-              decision: reviewDecision.value,
-              ...(reviewComment.value.trim() ? { comment: reviewComment.value.trim() } : {})
-            },
-            localTime()
-          )
-        ),
+        store.runCommand('reviewTask', {
+          taskId: current.id,
+          input: {
+            decision: reviewDecision.value,
+            ...(reviewComment.value.trim() ? { comment: reviewComment.value.trim() } : {})
+          }
+        }),
       reviewDecision.value === '通过' ? '已审核通过并办结任务' : '已退回反馈，任务回到办理中'
     )
     if (ok) {
@@ -236,18 +232,15 @@
       reviewComment.value = ''
     }
   }
-  function submitExtension() {
+  async function submitExtension() {
     const current = task.value
     if (!current) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.requestExtension(
-            current.id,
-            { proposedDueDate: extensionDueDate.value, reason: extensionReason.value },
-            localTime()
-          )
-        ),
+        store.runCommand('requestExtension', {
+          taskId: current.id,
+          input: { proposedDueDate: extensionDueDate.value, reason: extensionReason.value }
+        }),
       '已提交延期申请'
     )
     if (ok) {
@@ -255,52 +248,44 @@
       extensionReason.value = ''
     }
   }
-  function submitCancellationRequest() {
+  async function submitCancellationRequest() {
     const current = task.value
     if (!current) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.requestCancellation(current.id, { reason: cancellationReason.value }, localTime())
-        ),
+        store.runCommand('requestCancellation', {
+          taskId: current.id,
+          input: { reason: cancellationReason.value }
+        }),
       '已提交撤销申请'
     )
     if (ok) cancellationReason.value = ''
   }
-  function submitCancel() {
+  async function submitCancel() {
     const current = task.value
     if (!current) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.cancelTask(current.id, { reason: cancelReason.value }, localTime())
-        ),
+        store.runCommand('cancelTask', {
+          taskId: current.id,
+          input: { reason: cancelReason.value }
+        }),
       '已撤销任务'
     )
     if (ok) cancelReason.value = ''
   }
-  function submitDecision(requestId: string, type: '延期' | '撤销') {
+  async function submitDecision(requestId: string, type: '延期' | '撤销') {
     const current = task.value
     if (!current) return
     const value = requestDecisions.value[requestId]
     if (!value) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          type === '延期'
-            ? flow.decideExtension(
-                current.id,
-                requestId,
-                { decision: value.decision, reason: value.reason },
-                localTime()
-              )
-            : flow.decideCancellation(
-                current.id,
-                requestId,
-                { decision: value.decision, reason: value.reason },
-                localTime()
-              )
-        ),
+        store.runCommand(type === '延期' ? 'decideExtension' : 'decideCancellation', {
+          taskId: current.id,
+          requestId,
+          input: { decision: value.decision, reason: value.reason }
+        }),
       value.decision === '批准'
         ? type === '延期'
           ? '已批准延期'
@@ -313,37 +298,35 @@
       requestDecisions.value[requestId] = { decision: '批准', reason: '' }
     }
   }
-  function submitFollowUp() {
+  async function submitFollowUp() {
     const current = task.value
     if (!current) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.addFollowUp(current.id, { note: followUpNote.value }, localTime())
-        ),
+        store.runCommand('addFollowUp', {
+          taskId: current.id,
+          input: { note: followUpNote.value }
+        }),
       '已追加跟进，任务保持已办结'
     )
     if (ok) followUpNote.value = ''
   }
-  function submitRelatedTask() {
+  async function submitRelatedTask() {
     const current = task.value
     if (!current) return
     const form = relatedForm.value
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.createRelatedTask(
-            current.id,
-            {
-              title: form.title,
-              requirements: form.requirements,
-              unit: form.unit,
-              dueDate: form.dueDate,
-              reason: form.reason
-            },
-            localTime()
-          )
-        ),
+        store.runCommand('createRelatedTask', {
+          sourceTaskId: current.id,
+          input: {
+            title: form.title,
+            requirements: form.requirements,
+            unit: form.unit,
+            dueDate: form.dueDate,
+            reason: form.reason
+          }
+        }),
       '已创建关联任务'
     )
     if (ok) {

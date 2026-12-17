@@ -1,0 +1,26 @@
+{
+  "name": "yangguang-mumiao-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "node --watch src/index.ts",
+    "start": "node src/index.ts",
+    "migrate": "node scripts/migrate.ts",
+    "bootstrap": "node scripts/bootstrap.ts",
+    "typecheck": "tsc --noEmit",
+    "backup": "node scripts/backup.ts",
+    "restore-business": "node scripts/restore-business.ts",
+    "test": "node --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "mysql2": "^3.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

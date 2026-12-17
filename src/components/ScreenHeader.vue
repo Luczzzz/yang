@@ -1,8 +1,10 @@
 <script setup>
+import DataStatus from './DataStatus.vue'
 defineProps({ time: String })
 </script>
 <template>
   <header class="hd">
+    <div class="hd-status"><DataStatus /></div>
     <div class="hd-deco left">
       <svg width="430" height="26" viewBox="0 0 430 26">
         <rect x="0" y="12.2" width="300" height="2" fill="url(#gLine)" />

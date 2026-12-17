@@ -2,25 +2,68 @@
 import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import Corners from './Corners.vue'
 import { createMap } from '../map.js'
-import { dimCfg, DIMS, initialAlerts, nextAlert, mapHM } from '../data/alerts.js'
+import { dimCfg, dimOf, initialAlerts, nextAlert, mapHM } from '../data/alerts.js'
+import { screenState } from '../data/screenSync.js'
 import { demo, NOANIM } from '../demo.js'
 const dim = defineModel({ type: String, required: true })
 const props = defineProps({ clock: String, selected: Number })
 const emit = defineEmits(['open'])
 const host = ref(null)
-const alerts = shallowRef(initialAlerts())
+
+/* 地图点位仍来自合成演示数据：后台没有预警坐标；共享流水只用于列表与统计 */
+const demoAlerts = shallowRef(initialAlerts())
 const config = computed(() => dimCfg(dim.value))
-const filtered = computed(() => alerts.value.filter((a) => dim.value === 'all' || a.type.cat === dim.value))
-const pending = computed(() => filtered.value.filter((a) => a.status === '待处置').length)
-const hourly = computed(() => filtered.value.filter((a) => a.t >= Date.now() - 3600000).length)
+const demoFiltered = computed(() =>
+  demoAlerts.value.filter((a) => dim.value === 'all' || a.type.cat === dim.value),
+)
+
+/* 共享 API 预警流水（脱敏投影，无坐标）：轮询成功后替换演示流水与统计 */
+const sharedRows = computed(() => {
+  const list = screenState.alerts?.alerts
+  if (!list) return null
+  return list.filter((a) => dim.value === 'all' || a.type.cat === dim.value)
+})
+const useShared = computed(() => sharedRows.value !== null)
+const rows = computed(() => (useShared.value ? sharedRows.value : demoFiltered.value))
+
+const pending = computed(() => {
+  if (useShared.value) {
+    if (dim.value === 'all') {
+      const fromServer = screenState.overview?.alerts.pending ?? screenState.alerts?.pending
+      if (fromServer != null) return fromServer
+    }
+    return rows.value.filter((a) => a.pending).length
+  }
+  return demoFiltered.value.filter((a) => a.status === '待处置').length
+})
+const hourly = computed(() => {
+  const cutoff = Date.now() - 3600000
+  if (useShared.value) {
+    const fromServer =
+      dim.value === 'all'
+        ? (screenState.overview?.alerts.lastHour ?? screenState.alerts?.lastHour)
+        : null
+    if (fromServer != null) return fromServer
+    return rows.value.filter((a) => a.t && a.t.getTime() >= cutoff).length
+  }
+  return demoFiltered.value.filter((a) => a.t >= cutoff).length
+})
+const hms = (d) =>
+  `${mapHM(d)}:${String(d.getSeconds()).padStart(2, '0')}`
+const updated = computed(() => {
+  if (!useShared.value) return props.clock
+  return screenState.alertsAt ? hms(new Date(screenState.alertsAt)) : '—'
+})
+const rowTime = (a) => (a.t instanceof Date && !Number.isNaN(a.t.getTime()) ? mapHM(a.t) : '—')
+
 const toast = shallowRef(null)
 const leaving = ref(false)
 const newId = ref(null)
 let map, interval, fadeTimer, hideTimer, markTimer
-let nextId = alerts.value.length + 1
+let nextId = demoAlerts.value.length + 1
 function push() {
   const alert = nextAlert(dim.value, nextId++)
-  alerts.value = [alert, ...alerts.value.slice(0, 59)]
+  demoAlerts.value = [alert, ...demoAlerts.value.slice(0, 59)]
   newId.value = alert.uid
   toast.value = alert
   leaving.value = false
@@ -29,11 +72,25 @@ function push() {
   hideTimer = setTimeout(() => (toast.value = null), 4820)
   markTimer = setTimeout(() => (newId.value = null), 5000)
 }
+function stopDemoStream() {
+  clearInterval(interval)
+  interval = 0
+  for (const timer of [fadeTimer, hideTimer, markTimer]) clearTimeout(timer)
+  toast.value = null
+  leaving.value = false
+  newId.value = null
+}
+function startDemoStream() {
+  if (NOANIM || interval) return
+  interval = setInterval(push, 7000)
+}
 function render() {
-  map.render(dim.value, filtered.value, newId.value)
+  map.render(dim.value, demoFiltered.value, newId.value)
   if (props.selected) map.highlight(props.selected)
 }
-watch([filtered, newId], render)
+watch([demoFiltered, newId], render)
+/* 有共享流水时停止模拟推送，避免把合成推送混进共享数据 */
+watch(useShared, (shared) => (shared ? stopDemoStream() : startDemoStream()))
 watch(
   () => props.selected,
   (id) => map.highlight(id),
@@ -41,13 +98,12 @@ watch(
 onMounted(() => {
   map = createMap(host.value, (a) => emit('open', a))
   render()
-  if (demo.has('mapdemo')) emit('open', alerts.value[0])
-  if (demo.has('maptoast')) push()
-  if (!NOANIM) interval = setInterval(push, 7000)
+  if (demo.has('mapdemo')) emit('open', demoAlerts.value[0])
+  if (demo.has('maptoast') && !useShared.value) push()
+  if (!useShared.value) startDemoStream()
 })
 onBeforeUnmount(() => {
-  clearInterval(interval)
-  for (const timer of [fadeTimer, hideTimer, markTimer]) clearTimeout(timer)
+  stopDemoStream()
   map?.destroy()
 })
 </script>
@@ -57,6 +113,9 @@ onBeforeUnmount(() => {
     <div class="map-tint"></div>
     <div class="map-ovl">
       <span class="mo-title"><i class="live"></i>预警实时地图 · 松阳县</span>
+      <span class="data-tag demo" title="后台没有预警坐标，地图点位继续使用合成演示坐标">
+        点位为演示数据
+      </span>
     </div>
     <div class="feed-wrap" id="feedPanel" :class="`feed-${dim}`">
       <div class="feed-stat">
@@ -72,11 +131,23 @@ onBeforeUnmount(() => {
         <i class="vd"></i>
         <div class="fs-item">
           <span class="fs-lb">更新时间</span>
-          <span class="fs-v mut"><b id="mapUpd">{{ clock }}</b></span>
+          <span class="fs-v mut"><b id="mapUpd">{{ updated }}</b></span>
         </div>
       </div>
       <div class="feed-hd">
         <i class="live"></i><span class="tt">实时预警流水</span>
+        <span
+          class="data-tag"
+          :class="useShared ? 'shared' : 'demo'"
+          :title="
+            useShared
+              ? '流水与近1小时/待处置数量来自共享演示环境 API，每 30 秒刷新'
+              : screenState.authRequired
+                ? '登录后查看共享数据（后台登录成功后返回大屏）；当前暂用合成演示流水，每 30 秒轮询自动刷新'
+                : '共享 API 不可用，流水为合成演示数据'
+          "
+          >{{ useShared ? '共享数据' : '演示数据' }}</span
+        >
         <span
           class="fd-dim"
           id="feedDim"
@@ -90,11 +161,11 @@ onBeforeUnmount(() => {
           @keydown.space.prevent="dim = 'all'"
           >{{ config.n }}<i v-if="dim !== 'all'">✕</i></span
         >
-        <span class="ln"></span><span class="fd-cnt" id="feedCnt">{{ filtered.length }} 条</span>
+        <span class="ln"></span><span class="fd-cnt" id="feedCnt">{{ rows.length }} 条</span>
       </div>
       <div class="feed-list" id="mapFeed">
         <div
-          v-for="a in filtered.slice(0, 40)"
+          v-for="a in rows.slice(0, 40)"
           :key="a.uid"
           class="fd-row"
           :class="[a.type.cat, { on: selected === a.uid, enter: newId === a.uid }]"
@@ -105,12 +176,13 @@ onBeforeUnmount(() => {
           @keydown.enter="emit('open', a)"
           @keydown.space.prevent="emit('open', a)"
         >
-          <span class="fd-tm">{{ mapHM(a.t) }}</span><span class="fd-cat">{{ DIMS[a.type.cat].n }}</span
+          <span class="fd-tm">{{ rowTime(a) }}</span
+          ><span class="fd-cat">{{ dimOf(a.type.cat).n }}</span
           ><span class="fd-nm">{{ a.type.name }}</span
-          ><span class="fd-pl">{{ a.town.n }}</span
+          ><span class="fd-pl">{{ a.town?.n || a.place || '—' }}</span
           ><span class="dm-tag" :class="a.lv[1]">{{ a.lv[0] }}</span>
         </div>
-        <div class="fd-empty" v-if="!filtered.length">暂无该类型预警</div>
+        <div class="fd-empty" v-if="!rows.length">暂无该类型预警</div>
       </div>
     </div>
     <div id="mapToast">
@@ -138,7 +210,7 @@ onBeforeUnmount(() => {
         >{{ delta > 0 ? '+' : '−' }}</i
       >
     </div>
-    <div class="map-src">底图 © 高德卫星影像 · 演示数据</div>
+    <div class="map-src">底图 © 高德卫星影像 · 点位为演示数据</div>
     <Corners />
   </section>
 </template>

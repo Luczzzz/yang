@@ -6,7 +6,6 @@
     labels,
     methods,
     outcomes,
-    save,
     status,
     units
   } from '@/business/model'
@@ -18,6 +17,12 @@
   const visible = ref(true)
   const mode = ref(props.mode)
   const form = ref<Entry>(JSON.parse(JSON.stringify(props.row)))
+  // 打开编辑时捕获基准 revision：轮询冻结且提交始终带旧 revision，他人改动只会 409，不会静默覆盖。
+  const baseRevision = store.revision
+  const editConflict = ref(false)
+  const saving = ref(false)
+  onMounted(() => store.beginEdit())
+  onUnmounted(() => store.endEdit())
   const photoInput = ref<HTMLInputElement | null>(null)
   const photoBusy = ref(false)
   const selected = computed(() =>
@@ -97,13 +102,28 @@
       photoBusy.value = false
     }
   }
-  function submit() {
+  async function submit() {
+    if (saving.value || editConflict.value) return
     const row = form.value
-    const ok = store.commit((db) => save(db, row))
-    if (!ok) return
-    if (!row.id) emit('created')
-    ElMessage.success('已保存')
-    visible.value = false
+    const isNew = !row.id
+    saving.value = true
+    const conflictsBefore = store.conflictCount
+    try {
+      const ok = await store.runCommand(
+        'saveRecord',
+        { input: JSON.parse(JSON.stringify(row)) },
+        isNew ? {} : { baseRevision }
+      )
+      if (!ok) {
+        if (!isNew && store.conflictCount > conflictsBefore) editConflict.value = true
+        return
+      }
+      if (isNew) emit('created')
+      ElMessage.success('已保存')
+      visible.value = false
+    } finally {
+      saving.value = false
+    }
   }
 </script>
 <template>
@@ -117,7 +137,14 @@
   >
     <div class="record">
       <ElForm v-if="mode === 'edit'" label-position="top" @submit.prevent="submit()">
-        <p class="notice">仅限本地演示，请勿填写真实个人信息。</p>
+        <p class="notice">仅限共享演示，请勿填写真实个人信息。</p>
+        <ElAlert
+          v-if="editConflict"
+          title="该记录已被其他用户修改，已刷新为最新数据。请关闭后重新打开编辑，避免覆盖他人改动。"
+          type="warning"
+          :closable="false"
+          class="conflict"
+        />
         <ElFormItem v-if="form.kind !== 'person'" label="业务维度" required
           ><ElSelect v-model="form.category"
             ><ElOption v-for="c in categories" :key="c" :value="c" /></ElSelect
@@ -184,7 +211,7 @@
                   form.photo ? '更换照片' : '选择照片'
                 }}</ElButton>
                 <ElButton v-if="form.photo" @click="form.photo = ''">移除照片</ElButton>
-                <p>支持常见图片格式，不超过 8MB，将在浏览器本地压缩保存。</p>
+                <p>支持常见图片格式，不超过 8MB，将在浏览器压缩后上传共享服务。</p>
               </div>
             </div>
           </ElFormItem>
@@ -256,7 +283,14 @@
     <template #footer>
       <ElButton @click="visible = false">{{ mode === 'detail' ? '关闭' : '取消' }}</ElButton>
       <ElButton v-if="mode === 'detail'" @click="mode = 'edit'">编辑</ElButton>
-      <ElButton v-if="mode === 'edit'" type="primary" @click="submit()">保存</ElButton>
+      <ElButton
+        v-if="mode === 'edit'"
+        type="primary"
+        :loading="saving"
+        :disabled="editConflict"
+        @click="submit()"
+        >保存</ElButton
+      >
     </template>
   </ElDrawer>
 </template>
@@ -267,7 +301,8 @@
     overflow-wrap: anywhere;
     color: var(--el-text-color-primary);
   }
-  .notice {
+  .notice,
+  .conflict {
     background: var(--el-fill-color-light);
     padding: 12px 16px;
     border-radius: 6px;

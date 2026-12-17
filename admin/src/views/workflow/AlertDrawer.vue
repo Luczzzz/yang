@@ -18,6 +18,9 @@
   const store = useBusiness()
   const visible = ref(true)
   const alert = computed(() => store.alerts.find((item) => item.id === props.alertId))
+  // 抽屉打开期间冻结轮询并固定基准 revision，跨会话改动返回 409 而不是被轮询静默覆盖。
+  onMounted(() => store.beginEdit())
+  onUnmounted(() => store.endEdit())
 
   const verifyPersonId = ref('')
   const unconfirmReason = ref('')
@@ -161,79 +164,83 @@
     )
   })
 
-  function submit(action: () => boolean, message: string) {
-    if (!action()) return false
-    ElMessage.success(message)
-    return true
+  const submitting = ref(false)
+  async function submit(action: () => Promise<boolean>, message: string) {
+    if (submitting.value) return false
+    submitting.value = true
+    try {
+      const ok = await action()
+      if (!ok) return false
+      ElMessage.success(message)
+      return true
+    } finally {
+      submitting.value = false
+    }
   }
-  function submitVerify() {
+  async function submitVerify() {
     const current = alert.value
     if (!current) return
     if (
-      submit(
+      await submit(
         () =>
-          store.runWorkflow((flow) =>
-            flow.verifyIdentity(current.id, verifyPersonId.value, localTime())
-          ),
+          store.runCommand('verifyIdentity', {
+            alertId: current.id,
+            personId: verifyPersonId.value
+          }),
         '已关联人员并进入待评估'
       )
     ) {
       verifyPersonId.value = ''
     }
   }
-  function submitUnconfirmed() {
+  async function submitUnconfirmed() {
     const current = alert.value
     if (!current) return
     if (
-      submit(
+      await submit(
         () =>
-          store.runWorkflow((flow) =>
-            flow.markIdentityUnconfirmed(current.id, unconfirmReason.value, localTime())
-          ),
+          store.runCommand('markIdentityUnconfirmed', {
+            alertId: current.id,
+            reason: unconfirmReason.value
+          }),
         '已标记身份无法确认'
       )
     ) {
       unconfirmReason.value = ''
     }
   }
-  function reopenVerification() {
+  async function reopenVerification() {
     const current = alert.value
     if (!current) return
-    submit(
-      () => store.runWorkflow((flow) => flow.reopenIdentityVerification(current.id, localTime())),
+    await submit(
+      () => store.runCommand('reopenIdentityVerification', { alertId: current.id }),
       '已重新打开核实'
     )
   }
-  function submitEvaluation() {
+  async function submitEvaluation() {
     const current = alert.value
     if (!current) return
-    const outcome = evaluationOutcome.value
+    const explanation = evaluationExplanation.value
     const ok =
-      outcome === '无需形成任务'
-        ? submit(
+      evaluationOutcome.value === '无需形成任务'
+        ? await submit(
             () =>
-              store.runWorkflow((flow) =>
-                flow.evaluateAlert(
-                  current.id,
-                  { outcome, explanation: evaluationExplanation.value },
-                  localTime()
-                )
-              ),
+              store.runCommand('evaluateAlert', {
+                alertId: current.id,
+                input: { outcome: '无需形成任务', explanation }
+              }),
             '已记录评估结论'
           )
-        : submit(
+        : await submit(
             () =>
-              store.runWorkflow((flow) =>
-                flow.evaluateAlert(
-                  current.id,
-                  {
-                    outcome,
-                    explanation: evaluationExplanation.value,
-                    tasks: evaluationTasks.value.map((task) => ({ ...task }))
-                  },
-                  localTime()
-                )
-              ),
+              store.runCommand('evaluateAlert', {
+                alertId: current.id,
+                input: {
+                  outcome: '形成任务',
+                  explanation,
+                  tasks: evaluationTasks.value.map((task) => ({ ...task }))
+                }
+              }),
             '已评估并创建任务'
           )
     if (ok) {
@@ -254,10 +261,11 @@
     }
     reassessDecisions.value = decisions
   }
-  function submitReassess() {
+  async function submitReassess() {
     const current = alert.value
     if (!current || !reassessOpen.value) return
     const outcome = reassessOutcome.value
+    const explanation = reassessExplanation.value
     let ok = false
     if (outcome === '无需形成任务') {
       const taskDecisions = Object.entries(reassessDecisions.value).map(([taskId, value]) => ({
@@ -265,59 +273,50 @@
         cancel: value.cancel,
         ...(value.reason.trim() ? { reason: value.reason.trim() } : {})
       }))
-      ok = submit(
+      ok = await submit(
         () =>
-          store.runWorkflow((flow) =>
-            flow.reassessAlert(
-              current.id,
-              {
-                outcome,
-                explanation: reassessExplanation.value,
-                taskDecisions
-              },
-              localTime()
-            )
-          ),
+          store.runCommand('reassessAlert', {
+            alertId: current.id,
+            input: {
+              outcome: '无需形成任务',
+              explanation,
+              taskDecisions
+            }
+          }),
         '已重新评估预警'
       )
     } else {
-      ok = submit(
+      ok = await submit(
         () =>
-          store.runWorkflow((flow) =>
-            flow.reassessAlert(
-              current.id,
-              {
-                outcome,
-                explanation: reassessExplanation.value,
-                tasks: reassessTasks.value.map((task) => ({ ...task }))
-              },
-              localTime()
-            )
-          ),
+          store.runCommand('reassessAlert', {
+            alertId: current.id,
+            input: {
+              outcome: '形成任务',
+              explanation,
+              tasks: reassessTasks.value.map((task) => ({ ...task }))
+            }
+          }),
         '已重新评估并创建任务'
       )
     }
     if (ok) reassessOpen.value = false
   }
-  function submitAddTask() {
+  async function submitAddTask() {
     const current = alert.value
     if (!current) return
     const form = addTaskForm.value
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.addTask(
-            current.id,
-            {
-              title: form.title,
-              requirements: form.requirements,
-              unit: form.unit,
-              dueDate: form.dueDate
-            },
-            form.reason,
-            localTime()
-          )
-        ),
+        store.runCommand('addTask', {
+          alertId: current.id,
+          input: {
+            title: form.title,
+            requirements: form.requirements,
+            unit: form.unit,
+            dueDate: form.dueDate
+          },
+          reason: form.reason
+        }),
       '已补建任务'
     )
     if (ok) {
@@ -325,38 +324,32 @@
       addTaskOpen.value = false
     }
   }
-  function submitCorrection() {
+  async function submitCorrection() {
     const current = alert.value
     if (!current) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.correctAlertRisk(
-            current.id,
-            {
-              category: correctionCategory.value,
-              level: correctionLevel.value,
-              reason: correctionReason.value
-            },
-            localTime()
-          )
-        ),
+        store.runCommand('correctAlertRisk', {
+          alertId: current.id,
+          input: {
+            category: correctionCategory.value,
+            level: correctionLevel.value,
+            reason: correctionReason.value
+          }
+        }),
       '已更正风险类别或等级'
     )
     if (ok) correctionReason.value = ''
   }
-  function submitMerge() {
+  async function submitMerge() {
     const current = alert.value
     if (!current) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.mergeAlerts(
-            current.id,
-            { mergedAlertIds: mergeIds.value, reason: mergeReason.value },
-            localTime()
-          )
-        ),
+        store.runCommand('mergeAlerts', {
+          mainAlertId: current.id,
+          input: { mergedAlertIds: mergeIds.value, reason: mergeReason.value }
+        }),
       '已合并预警并进入待重新评估'
     )
     if (ok) {
@@ -364,7 +357,7 @@
       mergeReason.value = ''
     }
   }
-  function submitReverseMerge() {
+  async function submitReverseMerge() {
     const current = alert.value
     if (!current) return
     const taskAssignments = current.tasks.map((task) => {
@@ -375,18 +368,15 @@
         ...(target.reason.trim() ? { reason: target.reason.trim() } : {})
       }
     })
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.reverseMerge(
-            current.id,
-            {
-              ...(reverseReason.value.trim() ? { reason: reverseReason.value.trim() } : {}),
-              ...(taskAssignments.length > 0 ? { taskAssignments } : {})
-            },
-            localTime()
-          )
-        ),
+        store.runCommand('reverseMerge', {
+          mainAlertId: current.id,
+          input: {
+            ...(reverseReason.value.trim() ? { reason: reverseReason.value.trim() } : {}),
+            ...(taskAssignments.length > 0 ? { taskAssignments } : {})
+          }
+        }),
       taskAssignments.length > 0 ? '已撤销合并并分配任务归属' : '已撤销合并'
     )
     if (ok) {
@@ -394,22 +384,19 @@
       reverseTargets.value = {}
     }
   }
-  function submitSourceChange() {
+  async function submitSourceChange() {
     const current = alert.value
     if (!current) return
-    const ok = submit(
+    const ok = await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.recordSourceChange(
-            current.id,
-            {
-              type: sourceType.value,
-              description: sourceDescription.value,
-              reason: sourceReason.value
-            },
-            localTime()
-          )
-        ),
+        store.runCommand('recordSourceChange', {
+          alertId: current.id,
+          input: {
+            type: sourceType.value,
+            description: sourceDescription.value,
+            reason: sourceReason.value
+          }
+        }),
       '已记录来源数据变更'
     )
     if (ok) {
@@ -417,23 +404,20 @@
       sourceReason.value = ''
     }
   }
-  function submitSourceDecision(changeId: string) {
+  async function submitSourceDecision(changeId: string) {
     const current = alert.value
     if (!current) return
     const value = sourceDecisions.value[changeId] ?? {
       decision: '维持现有预警与任务' as SourceChangeDecision,
       note: ''
     }
-    submit(
+    await submit(
       () =>
-        store.runWorkflow((flow) =>
-          flow.decideSourceChange(
-            current.id,
-            changeId,
-            { decision: value.decision, note: value.note },
-            localTime()
-          )
-        ),
+        store.runCommand('decideSourceChange', {
+          alertId: current.id,
+          changeId,
+          input: { decision: value.decision, note: value.note }
+        }),
       '已记录来源变更处理决定'
     )
   }

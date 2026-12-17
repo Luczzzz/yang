@@ -2,7 +2,6 @@
   import { Search, RefreshLeft, Bell, Timer } from '@element-plus/icons-vue'
   import { useRoute, useRouter } from 'vue-router'
   import { useBusiness } from '@/business/store'
-  import { localTime } from '@/business/model'
   import { taskStateType, isOverdueTask } from './helpers'
   import TaskDrawer from './TaskDrawer.vue'
   import type { NotificationView, TaskView } from '@/business/workflow'
@@ -122,16 +121,17 @@
     drawerId.value = undefined
     router.push({ path: '/alerts', query: { alert: alertId } })
   }
-  function submitReminder() {
-    let created = 0
-    const ok = store.runWorkflow((flow) => {
-      created = flow.runDueReminders(localTime(), {
+  async function submitReminder() {
+    const before = new Set(store.notifications.map((item) => item.id))
+    const ok = await store.runCommand('runDueReminders', {
+      config: {
         leadHours: reminderForm.value.leadHours,
         repeatHours: reminderForm.value.repeatHours,
         channel: reminderForm.value.channel
-      }).length
+      }
     })
     if (!ok) return
+    const created = store.notifications.filter((item) => !before.has(item.id)).length
     ElMessage.success(created > 0 ? `已生成 ${created} 条到期提醒` : '当前没有需要提醒的任务')
     reminderOpen.value = false
   }
@@ -174,7 +174,7 @@
     </div>
     <ElAlert
       v-if="store.failure"
-      title="无法读取本地演示数据。请检查浏览器存储权限，或从身份菜单恢复初始演示数据。"
+      title="无法读取共享业务数据。请检查网络连接，稍后会自动重试或可重新登录。"
       type="error"
       :closable="false"
     />
