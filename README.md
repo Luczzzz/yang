@@ -1,18 +1,20 @@
-# 阳光沐苗智能管控应用 · 共享演示环境（大屏 + 业务后台 + API）
+# 阳光沐苗智能管控应用 · 共享演示环境（大屏 + 业务后台 + 手机端 + API）
 
-> **共享演示环境已部署（非正式生产系统）。** 当前仓库对应一个面向受邀测试者的共享演示环境：全部数据为合成数据，**不得录入真实未成年人信息**；公网 IPv4 + 可信 IP HTTPS 访问，静态页与 API 同源（`/` 大屏、`/admin/` 后台、`/api/` 后端），另有共享 HTTP Basic 访客门保护静态页面。实际部署、续期与备份状态以 [deploy/README.md](deploy/README.md) 和 [docs/server-operations.md](docs/server-operations.md) 为准；真实业务上线与生产级验收仍待后续。
+> **共享演示环境已部署（非正式生产系统）。** 当前仓库对应一个面向受邀测试者的共享演示环境：全部数据为合成数据，**不得录入真实未成年人信息**；公网 IPv4 + 可信 IP HTTPS 访问，静态页与 API 同源（`/` 大屏、`/admin/` 后台、`/m/` 手机端责任人 H5、`/api/` 后端），另有共享 HTTP Basic 访客门保护静态页面。实际部署、续期与备份状态以 [deploy/README.md](deploy/README.md) 和 [docs/server-operations.md](docs/server-operations.md) 为准；真实业务上线与生产级验收仍待后续。手机端目前仅完成仓库侧的 `/m/` 部署配置与文档，线上服务器尚未部署 `/m/`。
 
-仓库包含三个部分：
+仓库包含四个部分：
 
 | 目录 | 内容 | 开发端口 | 构建产物 |
 | --- | --- | --- | --- |
 | 根目录 `src/` | Vue 3 可视化大屏（以 `阳光沐苗.html` 为对照稿） | 5173 | `dist/` |
 | `admin/` | Vue 3 业务后台，复用免费版 Art Design Pro 脚手架 | 3006，基路径 `/admin/` | `admin/dist/` |
+| `mobile/` | Vue 3 + Vite + TypeScript 手机端（责任人 H5），基路径 `/m/`、哈希路由 | 5174 | `mobile/dist/` |
 | `server/` | Node.js 24 + TypeScript + MySQL 共享演示 API | 默认 `127.0.0.1:8787`，部署示例 `YM_PORT=3210` | 直接运行 TS，无需构建 |
 
-共享演示架构为单源部署：`/` 提供大屏、`/admin/` 提供业务后台、`/api/` 反代到本机 API；API 使用共享 MySQL 保存账号、会话和唯一一份业务数据。认证、角色/单位/责任人范围、工作流规则和并发校验都在服务端执行，浏览器只提交具名命令与 `expectedRevision`。后台与大屏通过**同源 Cookie 会话**共享登录状态，不再使用浏览器本地身份切换，业务 localStorage 也不是数据真源（仅保留界面偏好）。
+共享演示架构为单源部署：`/` 提供大屏、`/admin/` 提供业务后台、`/m/` 提供手机端、`/api/` 反代到本机 API；API 使用共享 MySQL 保存账号、会话和唯一一份业务数据。认证、角色/单位/责任人范围、工作流规则和并发校验都在服务端执行，浏览器只提交具名命令与 `expectedRevision`。后台、大屏与手机端通过**同源 Cookie 会话**共享登录状态（手机端复用同一个 `ym_session` 与 CSRF Cookie，没有独立认证通道），不再使用浏览器本地身份切换，业务 localStorage 也不是数据真源（仅保留界面偏好，手机端另用浏览器本地存储保存未提交草稿）。
 
 - 术语见 [GLOSSARY.md](GLOSSARY.md)；架构决策见 [docs/adr/0002-mysql-backed-shared-demo.md](docs/adr/0002-mysql-backed-shared-demo.md)。
+- 手机端需求范围见 [.scratch/mobile-h5/spec.md](.scratch/mobile-h5/spec.md)。
 - API 契约、命令清单与投影口径见 [docs/server-api.md](docs/server-api.md)。
 - MySQL 初始化、环境变量、systemd、nginx 同源反代、备份与恢复见 [docs/server-operations.md](docs/server-operations.md)。
 - 服务端目录说明见 [server/README.md](server/README.md)；服务器部署与回滚清单见 [deploy/README.md](deploy/README.md)。
@@ -56,11 +58,33 @@ npm run build                 # 生成 dist/
 npm run preview               # 本地检查构建产物
 ```
 
-部署时将根目录 `dist/` 发布到 `/`，`admin/dist/` 发布到 `/admin/`，`/api/` 反代到 API。
+部署时将根目录 `dist/` 发布到 `/`，`admin/dist/` 发布到 `/admin/`，`mobile/dist/` 发布到 `/m/`，`/api/` 反代到 API。
+
+### 4. 手机端（责任人 H5）
+
+`mobile/` 是独立的 Vue 3 + Vite + TypeScript 应用，**基路径 `/m/`、哈希路由**，构建输出 `mobile/dist/`。使用 npm：
+
+```sh
+npm --prefix mobile ci         # 需要仓库内的 mobile/package-lock.json
+npm --prefix mobile run dev    # http://127.0.0.1:5174/m/
+npm --prefix mobile run build  # vue-tsc --noEmit && vite build，输出 mobile/dist/
+npm --prefix mobile run typecheck
+npm --prefix mobile test
+```
+
+`mobile/` 的浏览器端测试使用 Playwright；首次运行请先安装浏览器：`npm --prefix mobile exec -- playwright install chromium`。
+
+- **固定入口与部署：** 线上入口为现有站点同源路径 `/m/`（`/m` 会 308 到 `/m/`），与后台、大屏、API 同属一个站点，沿用同一个 Basic 访客门。构建时把 `mobile/dist/` 的内容复制到服务器 `/var/www/yang/m/`（对应 `deploy/nginx.yang.conf` 中的 `/m/` 静态位置），无需修改 API 或数据库。具体构建/复制步骤与缓存策略见 [deploy/README.md](deploy/README.md)。
+- **首版范围（责任人）：** 只做责任人的工作流程（登录、我的任务、任务详情、提交反馈、申请延期、追加跟进）；平台管理员和分管单位管理员仍用 `/admin/` 后台，手机端仅提示其使用后台。
+- **草稿临时存储：** 反馈、延期申请、追加跟进尚未提交的内容按“账号 + 任务 + 表单类别”隔离保存在当前浏览器本地，不写入服务端；切换账号看不到彼此的草稿，提交成功或主动退出登录后清除对应内容。登录失效、误刷新或断网后，同一账号仍可恢复已填内容。
+- **与后台共用 Cookie：** 手机端是静态应用，只调用同源 `/api/`，与后台共用同一个 `ym_session` 与 CSRF 会话，不新增登录通道也不开放注册或账号管理。
+- **本地开发代理：** `mobile/` 的 Vite 开发服务器（5174）把 `/api` 默认代理到 `http://127.0.0.1:8787`，可通过 `YM_API_TARGET` 覆盖；`/admin` 默认代理到后台开发服务器 `http://127.0.0.1:3006`，可通过 `YM_ADMIN_TARGET` 覆盖。
+- **尚未线上部署：** 当前仅完成仓库内的 Nginx 配置与文档，线上服务器尚未发布 `mobile/dist/` 与 `/m/` 配置，实际发布另行安排。
 
 ## API 代理与本地联调配置（已核实）
 
-- **生产/部署**：[deploy/nginx.yang.conf](deploy/nginx.yang.conf) 把 `/`（大屏）、`/admin/`（后台）作为静态站点，把 `/api/` 反代到 `http://127.0.0.1:3210`，保证三者同源。浏览器必须与 API 同源，Cookie 才会随请求发送。
+- **生产/部署**：[deploy/nginx.yang.conf](deploy/nginx.yang.conf) 把 `/`（大屏）、`/admin/`（后台）、`/m/`（手机端）作为静态站点，把 `/api/` 反代到 `http://127.0.0.1:3210`，保证同源。浏览器必须与 API 同源，Cookie 才会随请求发送。
+- **手机端 Vite dev 代理**：`mobile/` 的开发服务器将 `/api` 默认代理到 `http://127.0.0.1:8787`（可用 `YM_API_TARGET` 覆盖），将 `/admin` 默认代理到后台开发服务器 `http://127.0.0.1:3006`（可用 `YM_ADMIN_TARGET` 覆盖）。因此手机端的 API 请求与管理员跳转均保持同源；本地 HTTP 联调仍需 `YM_COOKIE_SECURE=false`。
 - **Vite dev 代理当前未配置**：`admin/vite.config.ts` 只设置了 `server.port = 3006` 与 `strictPort`，没有 `server.proxy`；根 `vite.config.js` 只有 `base: './'` 和 Vue 插件。因此直接在 3006 端口启动后台时，其相对路径请求 `/api/*` 会命中 Vite 开发服务器而不是 API。
 - 后台 HTTP 客户端（`admin/src/api/business.ts`）的 `baseURL` 取 `VITE_API_URL`，默认空（即相对路径 `/api/...`），并设置 `withCredentials: true`、写请求附带 `X-CSRF-Token`。
 - **服务端不提供 CORS 响应头**：跨源（例如后台 3006 直接请求 8787）不可用；`YM_ALLOWED_ORIGINS` 只放宽同源校验里的 `Origin` 判断，不会开启 CORS。不要把 `VITE_API_URL` 指向另一个端口或域进行本地联调。
@@ -78,6 +102,7 @@ npm run preview               # 本地检查构建产物
   - 密码策略：至少 12 位，且包含大小写字母、数字、符号中至少三类，不得与用户名相同。
   - **不得提交** `server/.env`、`/etc/yang/yang.env`、数据库密码、会话密钥、bootstrap 生成的密码文件、私钥或数据库/业务备份（`.gitignore` 已忽略 `server/.env`、`.env.*`、`backups/` 等）。`admin/.env` 只含构建期公开配置（基路径、端口、`VITE_SCREEN_URL`），不放密钥。
 - **大屏与后台同源 Cookie 登录**：大屏没有独立登录页。在同一站点（同协议、同主机、同端口）先登录后台建立 `ym_session` Cookie，再打开 `/` 即可读取共享数据；未登录时大屏回退到静态演示数据，顶部状态胶囊显示「登录后查看共享数据」链接到 `/admin/#/login?redirect=%2F`；登录成功后自动返回 `/` 大屏并刷新共享数据。因此本地开发时若大屏在 5173、后台在 3006，两者不同源，需经同源反代才能在本地看到联动。
+- **手机端与后台共用 Cookie 会话**：手机端 `/m/` 有自己的登录页，但使用的是同一套账号密码与服务端会话；在同一站点登录后 `ym_session` 与 CSRF Cookie 在 `/admin/` 与 `/m/` 之间共用，无需重复登录、也不存在单独的认证方式。
 
 ## 共享 MySQL、轮询与重置
 
@@ -103,6 +128,7 @@ npm run preview               # 本地检查构建产物
 - 任务办理（按服务端角色范围）：平台管理员查看全部任务，分管单位管理员查看本单位任务，责任人查看指派给本人的任务；已办结任务对经手人员保留查看与追加跟进。任务从待分派进入办理中、待审核，审核通过办结或退回继续办理；支持指派、改派、跨单位调整、提交反馈（无法完成/不适用须填原因）、审核、延期申请与决定、撤销任务或申请撤销、追加跟进、创建关联任务以及生成到期/逾期提醒。「我的通知」只显示当前身份接收的通知。
 - 重点人员、宣教活动、走访记录（仅平台管理员）：关注标签可在防自杀、防犯罪、防性侵和其他四类中多选；停用人员不删除历史记录且不能关联到新走访或预警，启用状态与管控状态分开维护。宣教活动区分场次与覆盖人次；走访区分去重人数与走访次数；各页统计随筛选条件变化、可检索、查看详情与业务统计。
 - 测试账号（仅平台管理员）：为人员目录中已有人员创建登录账号、启停账号（停用即撤销会话；不能停用当前登录账号或最后一个启用的平台管理员）、重置密码（撤销该账号全部会话）。不开放注册、自助改密、找回密码、MFA 或在线改角色/单位。
+- 手机端（责任人 H5，`/m/`）：首版仅提供责任人的任务办理流程（登录、我的任务、任务详情、提交反馈、申请延期、追加跟进），不扩大现有服务端权限，也不显示预警、重点人员等责任人不可见的内容；平台管理员和分管单位管理员仍用后台，手机端仅提示其使用后台。
 
 ## 大屏对照原稿
 
@@ -132,7 +158,7 @@ npm run preview               # 本地检查构建产物
 
 - **已部署共享演示环境，非正式生产**：云服务器（OpenCloudOS 9.6 + Nginx 1.29 + Node.js 24 + MySQL 8.4）已上线公网 IPv4 + 可信 Let's Encrypt IP HTTPS（约 160 小时短周期证书，certbot 定时续期并自动重载 Nginx）；MySQL 仅监听 `127.0.0.1`，API 仅监听 `127.0.0.1:3210`，静态页有共享 Basic 访客门、`/api/` 由后端会话/CSRF 保护；宝塔面板保持在 8888 未被修改。运维细节、续期与备份证据及回滚步骤见 [deploy/README.md](deploy/README.md) 与 [docs/server-operations.md](docs/server-operations.md) 第 8 节。
 - 已在真实 MySQL 和真实 HTTPS 反向代理上完成端到端验证：迁移/bootstrap、24 个账号登录、Cookie 标记、CSRF 失败 403、旧 `expectedRevision` 409、并发写入一成功一冲突、跨角色/越权 403、大屏接口登录 200 / 匿名 401、服务重启后会话保持、业务备份恢复、全库 dump 恢复演练、浏览器真实登录与页面渲染（HTTPS smoke 34/34，浏览器 smoke 14/15，唯一失效为登录前匿名大屏按设计 401 的 console 日志）。
-- 刻意保留的限制：到期/逾期提醒无后台定时调度（需显式调用 `runDueReminders` 命令）；业务持久化为演示规模（事务内全量重写业务表），依赖单行锁与全局 revision，不适合高并发生产写入；账号能力有限；大屏无共享来源的指标、历史趋势与地图坐标继续使用合成演示数据；备份只有本机保留（无远程/异地备份、无备份加密，无高可用）；IP HTTPS 证书为短周期，依赖本机定时续期；云安全组当前未公网放行 8888 与 3306（3306 仅回环，8888 面板进程在本机运行）。
+- 刻意保留的限制：到期/逾期提醒无后台定时调度（需显式调用 `runDueReminders` 命令）；业务持久化为演示规模（事务内全量重写业务表），依赖单行锁与全局 revision，不适合高并发生产写入；账号能力有限；大屏无共享来源的指标、历史趋势与地图坐标继续使用合成演示数据；手机端首版只做责任人网页版（不做微信接入、推送、短信、附件上传、定位、录音、电子签名或离线办理），且线上尚未部署 `/m/`；备份只有本机保留（无远程/异地备份、无备份加密，无高可用）；IP HTTPS 证书为短周期，依赖本机定时续期；云安全组当前未公网放行 8888 与 3306（3306 仅回环，8888 面板进程在本机运行）。
 - 所有演示数据均为合成数据；发现疑似真实个人信息或凭据泄漏时应立即停止演示并清理。
 
-验证命令（按目录执行）：根目录 `npm run build`；`admin/` 下 `corepack pnpm build`（含 `vue-tsc --noEmit`）；`server/` 下 `npm run typecheck`。已有测试脚本：根目录 `npm test`、`admin/` 下 `corepack pnpm test`、`server/` 下 `npm test`。
+验证命令（按目录执行）：根目录 `npm run build`；`admin/` 下 `corepack pnpm build`（含 `vue-tsc --noEmit`）；`mobile/` 下 `npm --prefix mobile run typecheck`、`npm --prefix mobile run build`；`server/` 下 `npm run typecheck`。已有测试脚本：根目录 `npm test`、`admin/` 下 `corepack pnpm test`、`mobile/` 下 `npm --prefix mobile test`、`server/` 下 `npm test`。

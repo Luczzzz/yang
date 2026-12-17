@@ -1,6 +1,6 @@
 # Shared demo deployment
 
-Target URL layout: `/` screen, `/admin/` business admin, `/api/` same-origin API. MySQL binds only to `127.0.0.1`; the API binds only to `127.0.0.1:3210`. Never commit `/etc/yang/yang.env`, DB credentials, session secrets, bootstrap passwords, private keys, or database backups.
+Target URL layout: `/` screen, `/admin/` business admin, `/m/` mobile H5 (responsibility-person workflow), `/api/` same-origin API. MySQL binds only to `127.0.0.1`; the API binds only to `127.0.0.1:3210`. Never commit `/etc/yang/yang.env`, DB credentials, session secrets, bootstrap passwords, private keys, or database backups.
 
 The repository files here are templates only; real hostnames/IPs and secrets are filled on the server (public IP via `render-nginx.sh`). Keep `/www/server/panel` untouched — the 宝塔 panel keeps its own Python process on port 8888 and its own `/www/server/panel/vhost/` templates, which this deployment never reads or writes.
 
@@ -9,7 +9,7 @@ The repository files here are templates only; real hostnames/IPs and secrets are
 | File | Installed as | Purpose |
 | --- | --- | --- |
 | `nginx.conf` | `/etc/nginx/nginx.conf` | Standalone Nginx main config (includes `conf.d/*.conf`). |
-| `nginx.yang.conf` | `/etc/nginx/conf.d/yang.conf` (final) | 80 ACME + redirect, 443 TLS for `__PUBLIC_IP__`, Basic visitor gate, `/api/` proxy to loopback. |
+| `nginx.yang.conf` | `/etc/nginx/conf.d/yang.conf` (final) | 80 ACME + redirect, 443 TLS for `__PUBLIC_IP__`, Basic visitor gate, `/api/` proxy to loopback, static `/` + `/admin/` + `/m/`. |
 | `nginx.acme-bootstrap.conf` | `/etc/nginx/conf.d/yang.conf` (first run only) | Serves only `/.well-known/acme-challenge/` on port 80; everything else 503. |
 | `nginx-security-headers.conf` | `/etc/nginx/yang-security-headers.conf` | HSTS (1 day initially), nosniff, frame, referrer, permissions headers. |
 | `nginx.service` | `/etc/systemd/system/nginx.service` | Unit (the `nginx-core` RPM on OpenCloudOS ships no unit). |
@@ -19,11 +19,11 @@ The repository files here are templates only; real hostnames/IPs and secrets are
 | `mysql-backup.sh` | `/usr/local/sbin/yang-db-backup.sh` | Full MySQL dump with `0600` output and 7-day retention. |
 | `yang-db-backup.service` / `yang-db-backup.timer` | `/etc/systemd/system/` | Daily full database backup (03:30 local, randomized delay up to 15 min, `Persistent=true`). |
 
-## Installed topology (what the server actually runs)
+## Installed topology and repository deployment target
 
-- `/` — static screen build in `/var/www/yang`; `/admin/` — business admin build in `/var/www/yang/admin`.
+- `/` — static screen build in `/var/www/yang`; `/admin/` — business admin build in `/var/www/yang/admin`. `/m/` is configured in the repository Nginx template to serve a mobile H5 build from `/var/www/yang/m`, but the mobile build and Nginx change have not yet been installed on the live server.
 - `/api/` — Nginx proxies to `127.0.0.1:3210` with `Host $http_host`, `X-Real-IP $remote_addr`, **`X-Forwarded-For $remote_addr`** (overwrites client input), `X-Forwarded-Proto https`; `auth_basic off` there so the backend's own session/CSRF/role checks are authoritative.
-- Static pages (`/`, `/admin/`, assets) require a shared HTTP Basic visitor gate (`/etc/nginx/yang-gate.htpasswd`, mode 0640 `root:nginx`). The gate credential is distributed separately from the per-account demo credentials; it is an extra barrier, not application authentication.
+- Static pages (`/`, `/admin/`, `/m/` and their assets) require a shared HTTP Basic visitor gate (`/etc/nginx/yang-gate.htpasswd`, mode 0640 `root:nginx`). The gate credential is distributed separately from the per-account demo credentials; it is an extra barrier, not application authentication.
 - MySQL 8.4 (`mysqld.service`) listens on `127.0.0.1:3306` only (`/etc/my.cnf.d/yang.cnf`, `mysqlx=OFF`). App connects over TLS using `/etc/yang/mysql-ca.pem` (0644, copied from `/var/lib/mysql/ca.pem`) via `YM_DB_SSL_CA`; `caching_sha2_password` never uses RSA key retrieval.
 - Runtime user `yang` (system user, nologin) owns `/opt/yang/server` and `/var/lib/yang` (`/var/lib/yang/backups` for business backups). `yang.service` runs with `ProtectSystem=strict`, `ReadWritePaths=/var/lib/yang`.
 - TLS: Let's Encrypt IP certificate (`shortlived` profile, ~160 h) issued through `certbot` (5.12+ in `/opt/certbot`) with HTTP-01 webroot `/var/lib/letsencrypt`; cert name is the public IP. Renewal: `certbot-renew.timer` (03/09/15/21 local, randomized delay) runs `certbot renew`; the deploy hook `/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh` reloads Nginx. Port 80 serves only the ACME path and 308-redirects to HTTPS; plain-HTTP login is not possible.
@@ -36,7 +36,7 @@ The repository files here are templates only; real hostnames/IPs and secrets are
 3. Install Node 24 from the official linux-x64 tarball with SHA-256 verification to `/opt/node-v24.x`, symlink `/opt/node` and `/usr/local/bin/node`. Node 24 executes the TypeScript sources directly.
 4. Configure MySQL (loopback only, `utf8mb4`), create database and least-privilege user. Run initial schema/seed/accounts with `set -a; . /etc/yang/yang.env; set +a; cd /opt/yang/server && node scripts/bootstrap.ts`. Bootstrap writes initial account passwords to `YM_CREDENTIALS_FILE` (0600, root only) and never prints them.
 5. Prepare `/etc/yang/mysql-ca.pem` (0644) and `/etc/yang/yang.env` (0600 root); `/etc/yang` itself must be 0755 so the `yang` user can traverse to the CA file.
-6. Build both frontends, deploy atomically to `/var/www/yang` (previous tree kept as `/var/www/yang.prev` and tarred into `/var/backups/yang/web/`), fix ownership `root:nginx`.
+6. Build all three frontends (screen `npm run build` → `dist/`, admin `corepack pnpm build` → `admin/dist/`, mobile `npm --prefix mobile ci && npm --prefix mobile run build` → `mobile/dist/`), deploy atomically to `/var/www/yang` (`dist/` → `/var/www/yang/`, `admin/dist/` → `/var/www/yang/admin/`, `mobile/dist/` → `/var/www/yang/m/`; previous tree kept as `/var/www/yang.prev` and tarred into `/var/backups/yang/web/`), fix ownership `root:nginx`.
 7. Install the ACME bootstrap Nginx site, start Nginx, create `/var/lib/letsencrypt`, issue the IP certificate:
    `/opt/certbot/bin/certbot certonly --non-interactive --agree-tos --email <ops-email> --webroot -w /var/lib/letsencrypt --ip-address <PUBLIC_IP> --preferred-profile shortlived --work-dir /var/lib/certbot-work`
    Then render `nginx.yang.conf` with the public IP, install it, generate `/etc/nginx/yang-gate.htpasswd` (`openssl passwd -apr1 -stdin`), `nginx -t`, reload.
@@ -51,9 +51,40 @@ The repository files here are templates only; real hostnames/IPs and secrets are
 - **Verified on the deployed host:** a manual business backup was restored into a throwaway database (revision advanced, accounts untouched) and a full dump (`db-20261217T072240Z.sql.gz`, 12 tables, `accounts=24`) was restored into another throwaway database and checked; both throwaway databases were dropped afterwards.
 - Back up `/etc/yang/`, `/etc/letsencrypt/`, `/etc/nginx/`, and database dumps outside the repo; never commit them. No off-host/remote backup exists yet.
 
+## Mobile H5 (`/m/`) deployment path
+
+**Fixed entry:** same-origin `<site>/m/` (`/m` itself 308-redirects to `/m/`). The app is a separate Vue 3 + Vite + TypeScript build with `base: '/m/'` and hash navigation, so no extra server-side route handling is needed beyond the `/m/` location's `try_files … /m/index.html` fallback.
+
+**Responsibility scope:** the first release covers only the 责任人 (responsibility-person) workflow — login, 我的任务, task detail, feedback submission, delay request and follow-up. 平台管理员 and 分管单位管理员 continue to use `/admin/`; the mobile entry only tells those roles to use the admin backend.
+
+**Gate and cache:** `/m/` inherits the same shared HTTP Basic visitor gate and security headers as `/` and `/admin/`. The entry document is served `Cache-Control: no-cache`; content-hashed files under `/m/assets/` are `public, max-age=31536000, immutable`, matching the screen build's asset policy.
+
+**Shared session:** the mobile build is static and calls the same-origin `/api/`; it reuses the same `ym_session` cookie (and CSRF cookie/header) as the admin, so one login works on both entrances and no separate auth path or cookie exists.
+
+**Unsaved drafts:** unsubmitted feedback, delay-request and follow-up content is kept only in the browser, isolated by account + task + form kind; it is not sent to `/api/` until the user submits, and submitting or logging out clears the matching drafts. Drafts need no server storage, schema change or API change.
+
+**Build (not yet done on the live host):**
+
+```sh
+npm --prefix mobile ci            # requires mobile/package-lock.json
+npm --prefix mobile run typecheck
+npm --prefix mobile test
+npm --prefix mobile run build     # outputs mobile/dist/ with base /m/
+```
+
+Copy the build into the site tree, either directly into the running tree or as part of the atomic swap in first-deployment step 6:
+
+```sh
+install -d -o root -g nginx /var/www/yang/m
+rsync -a --delete mobile/dist/ /var/www/yang/m/
+chown -R root:nginx /var/www/yang/m
+```
+
+**Current status:** only the repository-side Nginx configuration and documentation are in place. `/m/` has **not** been deployed or smoke-tested on the live host; nothing changes there until an operator installs the updated rendered site config (`nginx -t && systemctl reload nginx`) and copies the mobile build into `/var/www/yang/m/`.
+
 ## Basic visitor gate
 
-Static pages (`/`, `/admin/` and their assets) are protected by a shared HTTP Basic gate stored in `/etc/nginx/yang-gate.htpasswd` (0640 `root:nginx`); `/api/` explicitly disables the gate because the backend session/CSRF/role checks are authoritative there. The gate username/password are generated on the server and kept only in root-only files there and in a repo-external `0600` file on the operator machine; they are never committed, logged, or printed. Distribute the gate credential and the per-account demo credentials through separate channels; the gate is an extra barrier, not application authentication. Remove or rotate the gate by replacing `/etc/nginx/yang-gate.htpasswd` and reloading Nginx.
+Static pages (`/`, `/admin/`, `/m/` and their assets) are protected by a shared HTTP Basic gate stored in `/etc/nginx/yang-gate.htpasswd` (0640 `root:nginx`); `/api/` explicitly disables the gate because the backend session/CSRF/role checks are authoritative there. The gate username/password are generated on the server and kept only in root-only files there and in a repo-external `0600` file on the operator machine; they are never committed, logged, or printed. Distribute the gate credential and the per-account demo credentials through separate channels; the gate is an extra barrier, not application authentication. Remove or rotate the gate by replacing `/etc/nginx/yang-gate.htpasswd` and reloading Nginx.
 
 ## Renewal evidence (deployed host)
 
@@ -76,6 +107,7 @@ Conclusion: real internet time is 2026-12-17; the 2026-04-06 value appears to be
 ## Rollback
 
 - Static site: `mv /var/www/yang /var/www/yang.broken && mv /var/www/yang.prev /var/www/yang` (or extract `/var/backups/yang/web/www-yang-*.tar.gz`); no Nginx reload needed.
+- Mobile entry: the same tree swap also restores the previous `/var/www/yang/m/` content. Removing `/var/www/yang/m/` alone while the `/m/` location stays in the site config is not a clean removal (the `try_files` fallback to `/m/index.html` would loop), so take the entrance offline with the Nginx config rollback below.
 - API: stop only `yang.service`, restore `/var/backups/yang/server/server-src-*.tar.gz` into `/opt/yang/server`, restart. Do not touch MySQL data or the panel.
 - Nginx: restore `/etc/nginx/nginx.conf.orig` and the previous `/etc/nginx/conf.d/yang.conf`, `nginx -t && systemctl reload nginx`. Run `mv /etc/nginx/conf.d/yang.conf /root/...` if the site must be taken offline without removing the panel.
 - MySQL/Node packages: leave them installed; only the static/app layer is meant to be rolled back quickly.
