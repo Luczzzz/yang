@@ -22,7 +22,6 @@ const username = ref('')
 const password = ref('')
 const draft = ref<Draft>({})
 const logoutPrompt = ref(false)
-const confirmedLoginExpiry = ref(false)
 const connectionOffline = ref(!navigator.onLine)
 const now = ref(Date.now())
 const heading = ref<HTMLElement | null>(null)
@@ -34,6 +33,7 @@ const currentId = computed(() => {
 const currentTask = computed(() => view.value.tasks.find(task => task.id === currentId.value))
 const routeKind = computed(() => route.value.split('/')[3] as FormKind | undefined)
 const formVisible = computed(() => Boolean(view.value.form && currentTask.value && routeKind.value))
+const savedDrafts = computed(() => client.savedDrafts())
 const tasks = computed(() => view.value.tasks
   .filter(task => task.state === activeState.value && task.title.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))
   .sort((a, b) => activeState.value === '办理中' ? parseTime(a.dueDate) - parseTime(b.dueDate) : parseTime(b.updatedAt) - parseTime(a.updatedAt)))
@@ -67,7 +67,7 @@ function syncRoute() {
   void nextTick(() => { heading.value?.focus(); window.scrollTo(0, 0) })
 }
 async function login() {
-  if (await client.login(username.value.trim(), password.value)) { password.value = ''; confirmedLoginExpiry.value = false; syncRoute() }
+  if (await client.login(username.value.trim(), password.value)) { password.value = ''; syncRoute() }
 }
 async function submit() {
   const id = currentTask.value?.id
@@ -112,13 +112,12 @@ onUnmounted(() => {
 
     <main v-else-if="!view.actor" class="login-page">
       <div class="login-heading"><h1 ref="heading" tabindex="-1">登录，开始办理</h1><p>使用已分配的责任人账号查看和办理任务</p></div>
-      <div v-if="view.error" class="notice error" role="alert">{{ view.error }}<button v-if="view.sessionExpired && !confirmedLoginExpiry" class="text-button retry-auth" :disabled="view.busy" @click="confirmedLoginExpiry = true">已重新登录，恢复草稿</button></div>
-      <form v-if="!confirmedLoginExpiry" class="login-form" @submit.prevent="login">
+      <div v-if="view.error" class="notice error" role="alert">{{ view.error }}</div>
+      <form class="login-form" @submit.prevent="login">
         <label for="username">账号</label><input id="username" v-model="username" name="username" autocomplete="username" autocapitalize="none" :spellcheck="false" required placeholder="请输入账号" :disabled="view.busy" />
         <label for="password">密码</label><input id="password" v-model="password" name="password" type="password" autocomplete="current-password" required placeholder="请输入密码" :disabled="view.busy" />
         <button class="primary" type="submit" :disabled="view.busy">{{ view.busy ? '正在登录…' : '登录' }}</button>
       </form>
-      <section v-if="confirmedLoginExpiry" class="recovery-panel"><h2>恢复未提交内容</h2><p>请在当前共享设备上确认，已使用责任人账号重新登录。</p><button class="primary" :disabled="view.busy" @click="client.restore">{{ view.busy ? '正在确认…' : '确认并恢复草稿' }}</button><button class="text-button" @click="confirmedLoginExpiry = false">取消</button></section>
       <p class="login-help">账号或密码有问题，请联系平台管理员。</p>
       <p class="privacy-note">请勿录入真实未成年人信息。</p>
     </main>
@@ -141,8 +140,9 @@ onUnmounted(() => {
         <nav class="state-tabs" aria-label="任务状态"><button v-for="state in states" :key="state" :class="{ active: activeState === state }" :aria-pressed="activeState === state" @click="activeState = state">{{ state }}<span>{{ view.tasks.filter(task => task.state === state).length }}</span></button></nav>
         <label class="search-field"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input v-model="search" type="search" aria-label="搜索任务标题" placeholder="搜索任务标题" /></label>
         <div class="list-caption"><span>{{ search ? `找到 ${tasks.length} 项任务` : `共 ${tasks.length} 项任务` }}</span><span>{{ activeState === '办理中' ? '按截止时间排序' : '按更新时间排序' }}</span></div>
+        <section v-if="savedDrafts.length" class="saved-drafts"><h2>未提交内容</h2><div v-for="saved in savedDrafts" :key="`${saved.taskId}:${saved.kind}`" class="saved-draft-row"><button v-if="view.tasks.some(task => task.id === saved.taskId)" class="saved-draft-link" @click="navigate(`${detailPath(saved.taskId)}/${saved.kind}`)">{{ kinds[saved.kind] }} · {{ view.tasks.find(task => task.id === saved.taskId)?.title || saved.taskId }}</button><span v-else class="saved-draft-unavailable">{{ kinds[saved.kind] }} · 任务已不可查看，草稿仍保存在此浏览器</span><button class="text-button" :disabled="view.busy" @click="client.discardSavedDraft(saved.taskId, saved.kind)">清除</button></div></section>
         <div v-if="tasks.length" class="task-list"><button v-for="task in tasks" :key="task.id" class="task-row" @click="openTask(task)">
-          <div class="task-row-top"><span class="task-number">{{ task.id }}</span><span v-if="latestReturn(task)" class="status returned">审核退回</span><span v-else-if="urgency(task)" class="status" :class="urgency(task) === '已逾期' ? 'overdue' : 'upcoming'">{{ urgency(task) }}</span><span v-else class="status" :class="{ completed: task.state === '已办结' }">{{ task.state }}</span></div>
+          <div class="task-row-top"><span class="task-number">{{ task.id }}</span><span class="status" :class="{ completed: task.state === '已办结' }">{{ task.state }}</span><span v-if="latestReturn(task)" class="status returned">审核退回</span><span v-if="urgency(task)" class="status" :class="urgency(task) === '已逾期' ? 'overdue' : 'upcoming'">{{ urgency(task) }}</span><span v-if="client.savedDraftKinds(task.id).length" class="status draft-status">有未提交内容</span></div>
           <h2>{{ task.title }}</h2><p class="task-summary">{{ latestReturn(task)?.comment || task.requirements }}</p>
           <div class="task-row-bottom"><span :class="{ 'due-warning': urgency(task) === '已逾期' }">截止 {{ formatTime(task.dueDate) }}</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         </button></div>
@@ -186,7 +186,7 @@ onUnmounted(() => {
         <section v-if="currentTask.responses.length" class="detail-section"><h2>任务反馈</h2><article v-for="response in [...currentTask.responses].reverse()" :key="response.id" class="record"><div class="record-heading"><strong>{{ response.result }}</strong><time>{{ formatTime(response.at) }}</time></div><p class="preserve-lines">{{ response.explanation }}</p><p v-if="response.reason" class="preserve-lines">原因：{{ response.reason }}</p><p class="record-author">{{ response.operator.name }}</p><div v-if="response.review" class="review-result"><strong>审核{{ response.review.decision }}</strong><p v-if="response.review.comment" class="preserve-lines">{{ response.review.comment }}</p><p class="record-author">{{ response.review.operator.name }} · {{ formatTime(response.review.at) }}</p></div><p v-else class="record-author">等待审核</p></article></section>
         <section v-if="currentTask.requests.length" class="detail-section"><h2>任务变更申请</h2><article v-for="request in [...currentTask.requests].reverse()" :key="request.id" class="record"><div class="record-heading"><strong>{{ request.type }} · {{ request.status }}</strong><time>{{ formatTime(request.at) }}</time></div><p v-if="request.proposedDueDate">申请截止：{{ formatTime(request.proposedDueDate) }}</p><p class="preserve-lines">{{ request.reason }}</p><p class="record-author">{{ request.operator.name }}</p><div v-if="request.decision" class="review-result"><strong>{{ request.decision.decision }}</strong><p class="preserve-lines">{{ request.decision.reason }}</p><p class="record-author">{{ request.decision.operator.name }} · {{ formatTime(request.decision.at) }}</p></div></article></section>
         <section v-if="currentTask.followUps.length" class="detail-section"><h2>追加跟进</h2><article v-for="follow in [...currentTask.followUps].reverse()" :key="follow.id" class="record"><p class="preserve-lines">{{ follow.note }}</p><p class="record-author">{{ follow.operator.name }} · {{ formatTime(follow.at) }}</p></article></section>
-        <section class="detail-section"><h2>任务办理记录</h2><ol class="history-list"><li v-for="item in [...currentTask.history].reverse()" :key="item.id"><div class="record-heading"><strong>{{ item.action }}</strong><time>{{ formatTime(item.at) }}</time></div><p>{{ item.operator.name }}<span v-if="item.onBehalf">（代办）</span></p><p v-if="item.note" class="preserve-lines">{{ item.note }}</p><p v-if="item.reason" class="preserve-lines">{{ item.reason }}</p><p v-if="item.comment" class="preserve-lines">{{ item.comment }}</p><p v-if="item.fromAssigneeName || item.toAssigneeName">责任人：{{ item.fromAssigneeName || '未指派' }} → {{ item.toAssigneeName || '未指派' }}</p><p v-if="item.fromUnit || item.toUnit">责任单位：{{ item.fromUnit }} → {{ item.toUnit }}</p><p v-if="item.afterDueDate">截止时间：{{ item.beforeDueDate }} → {{ item.afterDueDate }}</p></li></ol><p v-if="!currentTask.history.length" class="muted">暂无办理记录</p></section>
+        <section class="detail-section"><h2>任务办理记录</h2><ol class="history-list"><li v-for="item in [...currentTask.history].reverse()" :key="item.id"><div class="record-heading"><strong>{{ item.action }}</strong><time>{{ formatTime(item.at) }}</time></div><p>{{ item.operator.name }}<span v-if="item.onBehalf">（代办）</span></p><p v-if="item.note" class="preserve-lines">{{ item.note }}</p><p v-if="item.reason" class="preserve-lines">{{ item.reason }}</p><p v-if="item.comment" class="preserve-lines">{{ item.comment }}</p><p v-if="item.fromAssigneeName || item.toAssigneeName">责任人：{{ item.fromAssigneeName || '未指派' }} → {{ item.toAssigneeName || '未指派' }}</p><p v-if="item.fromUnit || item.toUnit">责任单位：{{ item.fromUnit }} → {{ item.toUnit }}</p><p v-if="item.afterDueDate">截止时间：{{ item.beforeDueDate ? formatTime(item.beforeDueDate) : '' }} → {{ formatTime(item.afterDueDate) }}</p></li></ol><p v-if="!currentTask.history.length" class="muted">暂无办理记录</p></section>
         <button class="secondary full-width" :disabled="view.syncing" @click="refresh">{{ view.syncing ? '正在刷新…' : '刷新任务状态' }}</button>
       </main>
     </template>

@@ -68,8 +68,8 @@ The repository files here are templates only; real hostnames/IPs and secrets are
 ```sh
 npm --prefix mobile ci            # requires mobile/package-lock.json
 npm --prefix mobile run typecheck
-npm --prefix mobile test
 npm --prefix mobile run build     # outputs mobile/dist/ with base /m/
+npm --prefix mobile test         # Playwright preview requires the build above
 ```
 
 Copy the build into the site tree, either directly into the running tree or as part of the atomic swap in first-deployment step 6:

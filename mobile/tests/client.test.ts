@@ -92,6 +92,35 @@ test('退出时网络不可用会明确失败，保留会话和草稿供重试',
   assert.equal(storage.length, 0)
 })
 
+test('成功刷新清除先前的网络错误提示', async () => {
+  let online = false
+  const client = createMobileClient({ storage: memoryStorage(), fetch: async (url) => {
+    if (url === '/api/auth/me') return Response.json({ actor, csrfToken: 'csrf' })
+    if (url === '/api/business/bootstrap') {
+      if (!online) throw new TypeError('offline')
+      return Response.json(projection(2))
+    }
+    return Response.json({})
+  } })
+  await client.restore()
+  assert.match(client.state.error, /无法刷新任务/)
+  online = true; await client.refresh()
+  assert.equal(client.state.error, '')
+})
+
+test('退出时服务器已撤销会话，清理草稿且不显示会话失效警告', async () => {
+  const storage = memoryStorage()
+  const client = createMobileClient({ storage, fetch: async (url) => {
+    if (url === '/api/auth/me') return Response.json({ actor, csrfToken: 'csrf' })
+    if (url === '/api/business/bootstrap') return Response.json(projection())
+    return Response.json({}, { status: 401 })
+  } })
+  await client.restore(); client.openForm('RW-1', 'submitResponse'); client.saveDraft({ explanation: '草稿', result: '已完成' })
+  await client.logout()
+  assert.equal(client.state.actor, null)
+  assert.equal(storage.length, 0)
+})
+
 test('并行刷新共用同一请求，编辑表单 revision 不被轮询推进', async () => {
   let releaseRefresh: (() => void) | undefined
   let bootstraps = 0
@@ -114,6 +143,45 @@ test('并行刷新共用同一请求，编辑表单 revision 不被轮询推进'
   assert.equal(bootstraps, 2)
   assert.equal(client.state.revision, 2)
   assert.equal(client.state.form?.revision, baseline)
+})
+
+test('不确定提交核对时等待旧刷新并发起新的任务读取', async () => {
+  let releaseOld: (() => void) | undefined
+  let reads = 0, commands = 0
+  const completed = { ...task, state: '已办结', permissions: { ...task.permissions, canAddFollowUp: true } } as TaskView
+  const client = createMobileClient({ storage: memoryStorage(), fetch: async (url) => {
+    if (url === '/api/auth/me') return Response.json({ actor, csrfToken: 'csrf' })
+    if (url === '/api/business/bootstrap') {
+      reads++
+      if (reads === 2) { await new Promise<void>(resolve => { releaseOld = resolve }); return Response.json(projection(1)) }
+      return Response.json(projection(2, [{ ...completed, followUps: [{ id: 'GJ-1', note: '已保存', at: '2026-04-08 12:00', operator: actor }] }]))
+    }
+    commands++; throw new TypeError('response lost')
+  } })
+  await client.restore(); client.openForm('RW-1', 'addFollowUp'); client.saveDraft({ note: '已保存' })
+  const oldRefresh = client.refresh()
+  while (!releaseOld) await new Promise(resolve => setTimeout(resolve, 0))
+  const submit = client.submit()
+  while (!client.state.busy) await new Promise(resolve => setTimeout(resolve, 0))
+  releaseOld(); await Promise.all([oldRefresh, submit])
+  assert.equal(reads, 3)
+  assert.equal(client.state.tasks[0].followUps[0].note, '已保存')
+  assert.equal(client.state.form?.verifiedRevision, 2)
+  assert.equal(client.state.form?.uncertain, true)
+  assert.equal(commands, 1)
+})
+
+test('草稿列表可发现无权访问任务的残留内容并清除', async () => {
+  const storage = memoryStorage()
+  const client = createMobileClient({ storage, fetch: async (url) => {
+    if (url === '/api/auth/me') return Response.json({ actor, csrfToken: 'csrf' })
+    return Response.json(projection())
+  } })
+  await client.restore()
+  storage.setItem('ym-mobile-draft:person-1:RW-old:submitResponse', JSON.stringify({ draft: { explanation: '留存' } }))
+  assert.deepEqual(client.savedDrafts(), [{ taskId: 'RW-old', kind: 'submitResponse' }])
+  client.discardSavedDraft('RW-old', 'submitResponse')
+  assert.deepEqual(client.savedDrafts(), [])
 })
 
 test('恢复较旧草稿使用当前 revision，且未成功刷新不能确认不确定提交', async () => {

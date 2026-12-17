@@ -7,7 +7,7 @@ type SavedForm = { taskId: string; kind: FormKind; draft: Draft; revision: numbe
 export type MobileState = {
   actor: Actor | null; tasks: TaskView[]; revision: number; ready: boolean;
   busy: boolean; syncing: boolean; loaded: boolean; message: string; error: string;
-  storageWarning: string; sessionExpired: boolean; form: SavedForm | null
+  storageWarning: string; form: SavedForm | null
 }
 type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>
 type Options = { fetch: typeof fetch; storage: StoragePort; changed?: () => void }
@@ -43,7 +43,7 @@ export function parseTime(value: string): number { return new Date(value.replace
 export function createMobileClient(options: Options) {
   const state: MobileState = {
     actor: null, tasks: [], revision: 0, ready: false, busy: false, syncing: false,
-    loaded: false, message: '', error: '', storageWarning: '', sessionExpired: false, form: null
+    loaded: false, message: '', error: '', storageWarning: '', form: null
   }
   let csrf = ''
   let generation = 0
@@ -81,17 +81,19 @@ export function createMobileClient(options: Options) {
   }
   function apply(data: Projection) {
     state.actor = data.actor; state.tasks = data.tasks; state.revision = data.revision
-    state.loaded = true; dataVersion++
+    state.loaded = true; state.error = ''; dataVersion++
   }
   function expire(message = '登录状态已失效，请重新登录，未提交内容已保留') {
     persist(); generation++; dataVersion++
     state.actor = null; state.tasks = []; state.form = null; state.loaded = false; csrf = ''
     state.error = message
-    state.sessionExpired = Boolean(message)
   }
-  function refresh(force = false): Promise<boolean> {
+  function refresh(force = false, requireFresh = false): Promise<boolean> {
     if (!state.actor || state.actor.role !== 'responsible' || (state.busy && !force)) return Promise.resolve(false)
-    if (refreshPromise) return refreshPromise
+    if (refreshPromise) {
+      if (!requireFresh) return refreshPromise
+      return refreshPromise.then(() => refresh(force))
+    }
     const epoch = generation, version = dataVersion, owner = state.actor.id
     state.syncing = true; notify()
     let pending: Promise<boolean>
@@ -128,11 +130,10 @@ export function createMobileClient(options: Options) {
       const data = await request<{ actor: Actor }>('/api/auth/me')
       if (epoch !== generation) return
       state.actor = data.actor
-      state.sessionExpired = false
       if (data.actor.role === 'responsible') await refresh(true)
     } catch (error) {
       if (epoch !== generation) return
-      if (error instanceof RequestError && error.status === 401) expire('')
+      if (error instanceof RequestError && error.status === 401) expire()
       else state.error = '无法连接服务，请检查网络后重试'
     } finally { state.ready = true; state.busy = false; notify() }
   }
@@ -142,7 +143,7 @@ export function createMobileClient(options: Options) {
     try {
       const data = await request<{ actor: Actor }>('/api/auth/login', { username, password })
       if (epoch !== generation) return false
-      state.actor = data.actor; state.form = null; state.tasks = []; state.loaded = false; state.sessionExpired = false
+      state.actor = data.actor; state.form = null; state.tasks = []; state.loaded = false
       if (data.actor.role === 'responsible') await refresh(true)
       return true
     } catch (error) {
@@ -182,6 +183,27 @@ export function createMobileClient(options: Options) {
     state.error = '已核对最新任务状态，可在确认允许操作后重新提交'
     notify()
   }
+  function savedDrafts(): Array<{ taskId: string; kind: FormKind }> {
+    if (!state.actor) return []
+    const prefix = draftPrefix(state.actor.id)
+    const drafts: Array<{ taskId: string; kind: FormKind }> = []
+    for (let i = 0; i < options.storage.length; i++) {
+      const key = options.storage.key(i)
+      if (!key?.startsWith(prefix)) continue
+      const suffix = key.slice(prefix.length)
+      const split = suffix.lastIndexOf(':')
+      if (split < 0) continue
+      const kind = suffix.slice(split + 1) as FormKind
+      if (!['submitResponse', 'requestExtension', 'addFollowUp'].includes(kind)) continue
+      try {
+        const saved = JSON.parse(options.storage.getItem(key) || '{}') as SavedForm
+        if (Object.values(saved.draft ?? {}).some(value => typeof value === 'string' && value.trim())) {
+          drafts.push({ taskId: decodeURIComponent(suffix.slice(0, split)), kind })
+        }
+      } catch { /* 略过损坏草稿 */ }
+    }
+    return drafts
+  }
   function savedDraftKinds(taskId: string): FormKind[] {
     if (!state.actor) return []
     const kinds: FormKind[] = []
@@ -199,6 +221,11 @@ export function createMobileClient(options: Options) {
     if (!state.actor || !state.form || state.busy) return
     storageTry(() => options.storage.removeItem(draftKey(state.actor!.id, state.form!.taskId, state.form!.kind)))
     state.form = null; state.error = ''; notify()
+  }
+  function discardSavedDraft(taskId: string, kind: FormKind) {
+    if (!state.actor || state.busy) return
+    storageTry(() => options.storage.removeItem(draftKey(state.actor!.id, taskId, kind)))
+    notify()
   }
   async function logout() {
     if (state.busy) return
@@ -225,7 +252,7 @@ export function createMobileClient(options: Options) {
         }
       })
       generation++; dataVersion++; state.actor = null; state.tasks = []; state.form = null
-      state.loaded = false; state.message = ''; state.sessionExpired = false; csrf = ''
+      state.loaded = false; state.message = ''; csrf = ''
     } catch (error) {
       if (error instanceof RequestError && error.status === 401) {
         const owner = state.actor?.id
@@ -235,7 +262,8 @@ export function createMobileClient(options: Options) {
             if (key?.startsWith(draftPrefix(owner))) options.storage.removeItem(key)
           }
         })
-        state.form = null; expire('已退出登录')
+        generation++; dataVersion++; state.actor = null; state.tasks = []; state.form = null
+        state.loaded = false; state.message = ''; state.error = ''; csrf = ''
       } else state.error = '退出失败，请检查网络后重试'
     } finally { state.busy = false; notify() }
   }
@@ -282,11 +310,11 @@ export function createMobileClient(options: Options) {
           persist(); state.error = '任务数据已更新，已保留输入。请核对最新任务后再次提交'
         } else state.error = error.message
       } else if (sent) {
-        await refresh(true)
+        await refresh(true, true)
         state.error = '网络异常，提交结果未确认。请查看最新办理记录；已保留输入并暂停重复提交'
       } else state.error = '网络异常，尚未提交，请检查连接后重试'
       return false
     } finally { state.busy = false; notify() }
   }
-  return { state, restore, login, refresh, openForm, saveDraft, closeForm, discardDraft, savedDraftKinds, confirmUncertainReviewed, submit, logout }
+  return { state, restore, login, refresh, openForm, saveDraft, closeForm, discardDraft, discardSavedDraft, savedDrafts, savedDraftKinds, confirmUncertainReviewed, submit, logout }
 }

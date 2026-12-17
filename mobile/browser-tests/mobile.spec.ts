@@ -79,6 +79,29 @@ test('刷新后恢复草稿，管理员提示进入后台，不输出真实身�
   await expect(page.getByRole('link', { name: '进入业务后台' })).toHaveAttribute('href', '/admin/')
 })
 
+test('会话失效后用现有账号重新登录并恢复原表单草稿', async ({ page }) => {
+  let expired = false
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/auth/me') return route.fulfill(expired ? { status: 401, json: {} } : { json: { actor, csrfToken: 'csrf' } })
+    if (url.pathname === '/api/auth/login') return route.fulfill({ json: { actor, csrfToken: 'csrf' } })
+    if (url.pathname === '/api/business/bootstrap') return route.fulfill({ json: projection() })
+    return route.fulfill({ json: {} })
+  })
+  await page.goto('/m/#/tasks/RW-1/submitResponse')
+  await page.getByLabel('办理说明 必填').fill('会话过期后恢复的内容')
+  await page.getByLabel('已完成').check()
+  expired = true
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '登录，开始办理' })).toBeVisible()
+  expired = false
+  await page.getByLabel('账号').fill('person-1')
+  await page.getByLabel('密码').fill('sample-password')
+  await page.getByRole('button', { name: '登录' }).click()
+  await expect(page.getByRole('heading', { name: '提交反馈' })).toBeVisible()
+  await expect(page.getByLabel('办理说明 必填')).toHaveValue('会话过期后恢复的内容')
+})
+
 test('登录页不暴露测试账号或初始密码', async ({ page }) => {
   await page.route('**/api/auth/me', route => route.fulfill({ status: 401, json: { message: '登录已失效' } }))
   await page.goto('/m/')
