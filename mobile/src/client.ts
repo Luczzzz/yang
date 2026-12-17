@@ -81,7 +81,7 @@ export function createMobileClient(options: Options) {
   }
   function apply(data: Projection) {
     state.actor = data.actor; state.tasks = data.tasks; state.revision = data.revision
-    state.loaded = true; state.error = ''; dataVersion++
+    state.loaded = true; dataVersion++
   }
   function expire(message = '登录状态已失效，请重新登录，未提交内容已保留') {
     persist(); generation++; dataVersion++
@@ -92,7 +92,13 @@ export function createMobileClient(options: Options) {
     if (!state.actor || state.actor.role !== 'responsible' || (state.busy && !force)) return Promise.resolve(false)
     if (refreshPromise) {
       if (!requireFresh) return refreshPromise
-      return refreshPromise.then(() => refresh(force))
+      if (state.form?.uncertain) {
+        state.form.verifiedRevision = undefined
+        persist()
+      }
+      dataVersion++
+      const staleRead = refreshPromise
+      return staleRead.then(() => refresh(force))
     }
     const epoch = generation, version = dataVersion, owner = state.actor.id
     state.syncing = true; notify()
@@ -103,6 +109,7 @@ export function createMobileClient(options: Options) {
         if (epoch !== generation || version !== dataVersion) return false
         if (data.actor.id !== owner || data.actor.role !== 'responsible') { expire('账号已在其他页面切换，请重新登录'); return false }
         apply(data)
+        if (state.error === '无法刷新任务，请检查网络后重试；当前显示上次读取的内容') state.error = ''
         if (state.form?.uncertain) {
           state.form.verifiedRevision = data.revision
           persist()
@@ -133,7 +140,7 @@ export function createMobileClient(options: Options) {
       if (data.actor.role === 'responsible') await refresh(true)
     } catch (error) {
       if (epoch !== generation) return
-      if (error instanceof RequestError && error.status === 401) expire()
+      if (error instanceof RequestError && error.status === 401) expire('')
       else state.error = '无法连接服务，请检查网络后重试'
     } finally { state.ready = true; state.busy = false; notify() }
   }
@@ -169,7 +176,13 @@ export function createMobileClient(options: Options) {
     if (!state.form || !state.actor || state.busy) return
     state.form.draft = { ...draft }; persist(); notify()
   }
-  function closeForm() { if (!state.busy) { persist(); state.form = null; state.error = ''; notify() } }
+  function closeForm() {
+    if (state.busy) return
+    persist()
+    state.form = null
+    state.error = ''
+    notify()
+  }
   function confirmUncertainReviewed() {
     if (!state.actor || !state.form || !state.form.uncertain || state.busy) return
     if (state.form.verifiedRevision !== state.revision) {

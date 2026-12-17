@@ -63,11 +63,6 @@ svg { flex-shrink: 0; width: 24px; height: 24px; }
 .center-state .text-button { display: block; margin: 12px auto 0; }
 .center-state .primary { display: block; margin: 22px auto 0; }
 .center-state .inline-link { display: block; margin-top: 14px; }
-.recovery-panel { margin-top: 34px; text-align: left; }
-.recovery-panel h2 { font-size: 18px; }
-.recovery-panel p { margin: 10px 0 18px; font-size: 14px; }
-.recovery-panel .primary { width: 100%; }
-.recovery-draft { display: block; width: 100%; margin-top: 10px; }
 .spinner { display: block; width: 28px; height: 28px; margin: 0 auto 24px; border: 2px solid #dce5f4; border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .notice { margin: 16px 20px; padding: 12px 14px; border-radius: 6px; font-size: 14px; overflow-wrap: anywhere; }

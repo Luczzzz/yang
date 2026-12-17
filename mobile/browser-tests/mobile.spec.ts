@@ -71,6 +71,21 @@ test('退出会话后可使用现有账号密码登录并进入我的任务', as
   await expect(page.getByRole('button', { name: /核查旅馆登记及同行人员/ })).toBeVisible()
 })
 
+test('任务列表草稿实时显示并可清除', async ({ page }) => {
+  await page.route('**/api/auth/me', route => route.fulfill({ json: { actor, csrfToken: 'csrf' } }))
+  await page.route('**/api/business/bootstrap', route => route.fulfill({ json: projection() }))
+  await page.goto('/m/')
+  await page.getByRole('button', { name: /核查旅馆登记及同行人员/ }).click()
+  await page.getByRole('button', { name: '提交反馈', exact: true }).click()
+  await page.getByLabel('办理说明 必填').fill('列表应即时显示此草稿')
+  await page.getByRole('button', { name: '保存并返回' }).click()
+  await page.getByRole('link', { name: '‹ 我的任务' }).click()
+  await expect(page.getByRole('heading', { name: '未提交内容' })).toBeVisible()
+  await expect(page.getByText('提交反馈 · 核查旅馆登记及同行人员')).toBeVisible()
+  await page.getByRole('button', { name: '清除' }).click()
+  await expect(page.getByRole('heading', { name: '未提交内容' })).toHaveCount(0)
+})
+
 test('刷新后恢复草稿，管理员提示进入后台，不输出真实身份数据', async ({ page }) => {
   const admin = { id: 'unit-1', name: '单位管理员', role: 'unit_admin', unit: '县公安局' }
   await page.route('**/api/auth/me', route => route.fulfill({ json: { actor: admin, csrfToken: 'csrf' } }))

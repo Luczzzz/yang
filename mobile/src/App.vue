@@ -12,9 +12,10 @@ const client = createMobileClient({
     key: i => window.localStorage.key(i), getItem: key => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value), removeItem: key => window.localStorage.removeItem(key)
   },
-  changed: () => { view.value = { ...client.state }; void nextTick(syncDraft) }
+  changed: () => { view.value = { ...client.state }; savedDraftEntries.value = client.savedDrafts(); void nextTick(syncDraft) }
 })
 const view = shallowRef({ ...client.state })
+const savedDraftEntries = ref(client.savedDrafts())
 const route = ref(window.location.hash)
 const activeState = ref('办理中')
 const search = ref('')
@@ -33,7 +34,6 @@ const currentId = computed(() => {
 const currentTask = computed(() => view.value.tasks.find(task => task.id === currentId.value))
 const routeKind = computed(() => route.value.split('/')[3] as FormKind | undefined)
 const formVisible = computed(() => Boolean(view.value.form && currentTask.value && routeKind.value))
-const savedDrafts = computed(() => client.savedDrafts())
 const tasks = computed(() => view.value.tasks
   .filter(task => task.state === activeState.value && task.title.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))
   .sort((a, b) => activeState.value === '办理中' ? parseTime(a.dueDate) - parseTime(b.dueDate) : parseTime(b.updatedAt) - parseTime(a.updatedAt)))
@@ -53,6 +53,10 @@ function syncDraft() { draft.value = { ...client.state.form?.draft } }
 function saveDraft() { client.saveDraft({ ...draft.value }) }
 function navigate(path: string) { window.location.hash = path }
 function detailPath(id: string) { return `/tasks/${encodeURIComponent(id)}` }
+function canOpenDraft(taskId: string, kind: FormKind) {
+  const task = view.value.tasks.find(item => item.id === taskId)
+  return Boolean(task && canUseForm(task, kind))
+}
 function openTask(task: TaskView) { client.state.message = ''; navigate(detailPath(task.id)) }
 function openForm(kind: FormKind) { if (currentTask.value) navigate(`${detailPath(currentTask.value.id)}/${kind}`) }
 function syncRoute() {
@@ -140,7 +144,7 @@ onUnmounted(() => {
         <nav class="state-tabs" aria-label="任务状态"><button v-for="state in states" :key="state" :class="{ active: activeState === state }" :aria-pressed="activeState === state" @click="activeState = state">{{ state }}<span>{{ view.tasks.filter(task => task.state === state).length }}</span></button></nav>
         <label class="search-field"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input v-model="search" type="search" aria-label="搜索任务标题" placeholder="搜索任务标题" /></label>
         <div class="list-caption"><span>{{ search ? `找到 ${tasks.length} 项任务` : `共 ${tasks.length} 项任务` }}</span><span>{{ activeState === '办理中' ? '按截止时间排序' : '按更新时间排序' }}</span></div>
-        <section v-if="savedDrafts.length" class="saved-drafts"><h2>未提交内容</h2><div v-for="saved in savedDrafts" :key="`${saved.taskId}:${saved.kind}`" class="saved-draft-row"><button v-if="view.tasks.some(task => task.id === saved.taskId)" class="saved-draft-link" @click="navigate(`${detailPath(saved.taskId)}/${saved.kind}`)">{{ kinds[saved.kind] }} · {{ view.tasks.find(task => task.id === saved.taskId)?.title || saved.taskId }}</button><span v-else class="saved-draft-unavailable">{{ kinds[saved.kind] }} · 任务已不可查看，草稿仍保存在此浏览器</span><button class="text-button" :disabled="view.busy" @click="client.discardSavedDraft(saved.taskId, saved.kind)">清除</button></div></section>
+        <section v-if="savedDraftEntries.length" class="saved-drafts"><h2>未提交内容</h2><div v-for="saved in savedDraftEntries" :key="`${saved.taskId}:${saved.kind}`" class="saved-draft-row"><button v-if="canOpenDraft(saved.taskId, saved.kind)" class="saved-draft-link" @click="navigate(`${detailPath(saved.taskId)}/${saved.kind}`)">{{ kinds[saved.kind] }} · {{ view.tasks.find(task => task.id === saved.taskId)?.title || saved.taskId }}</button><span v-else class="saved-draft-unavailable">{{ kinds[saved.kind] }} · {{ view.tasks.some(task => task.id === saved.taskId) ? '任务状态已变化，无法继续此操作' : '任务已不可查看' }}，草稿仍保存在此浏览器</span><button class="text-button" :disabled="view.busy" @click="client.discardSavedDraft(saved.taskId, saved.kind)">清除</button></div></section>
         <div v-if="tasks.length" class="task-list"><button v-for="task in tasks" :key="task.id" class="task-row" @click="openTask(task)">
           <div class="task-row-top"><span class="task-number">{{ task.id }}</span><span class="status" :class="{ completed: task.state === '已办结' }">{{ task.state }}</span><span v-if="latestReturn(task)" class="status returned">审核退回</span><span v-if="urgency(task)" class="status" :class="urgency(task) === '已逾期' ? 'overdue' : 'upcoming'">{{ urgency(task) }}</span><span v-if="client.savedDraftKinds(task.id).length" class="status draft-status">有未提交内容</span></div>
           <h2>{{ task.title }}</h2><p class="task-summary">{{ latestReturn(task)?.comment || task.requirements }}</p>
