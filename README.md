@@ -1,6 +1,6 @@
 # 阳光沐苗智能管控应用 · 共享演示环境（大屏 + 业务后台 + 手机端 + API）
 
-> **共享演示环境已部署（非正式生产系统）。** 当前仓库对应一个面向受邀测试者的共享演示环境：全部数据为合成数据，**不得录入真实未成年人信息**；公网 IPv4 + 可信 IP HTTPS 访问，静态页与 API 同源（`/` 大屏、`/admin/` 后台、`/m/` 手机端责任人 H5、`/api/` 后端），另有共享 HTTP Basic 访客门保护静态页面。实际部署、续期与备份状态以 [deploy/README.md](deploy/README.md) 和 [docs/server-operations.md](docs/server-operations.md) 为准；真实业务上线与生产级验收仍待后续。手机端目前仅完成仓库侧的 `/m/` 部署配置与文档，线上服务器尚未部署 `/m/`。
+> **共享演示环境已部署（非正式生产系统）。** 当前仓库对应一个面向受邀测试者的共享演示环境：全部数据为合成数据，**不得录入真实未成年人信息**；公网 IPv4 + 可信 IP HTTPS 访问，静态页与 API 同源（`/` 大屏、`/admin/` 后台、`/m/` 手机端责任人 H5、`/api/` 后端），另有共享 HTTP Basic 访客门保护静态页面。实际部署、续期与备份状态以 [deploy/README.md](deploy/README.md) 和 [docs/server-operations.md](docs/server-operations.md) 为准；真实业务上线与生产级验收仍待后续。手机端 `/m/` 已发布并完成在线冒烟检查。
 
 仓库包含四个部分：
 
@@ -79,7 +79,7 @@ npm --prefix mobile test
 - **草稿临时存储：** 反馈、延期申请、追加跟进尚未提交的内容按“账号 + 任务 + 表单类别”隔离保存在当前浏览器本地，不写入服务端；切换账号看不到彼此的草稿，提交成功或主动退出登录后清除对应内容。登录失效、误刷新或断网后，同一账号仍可恢复已填内容。
 - **与后台共用 Cookie：** 手机端是静态应用，只调用同源 `/api/`，与后台共用同一个 `ym_session` 与 CSRF 会话，不新增登录通道也不开放注册或账号管理。
 - **本地开发代理：** `mobile/` 的 Vite 开发服务器（5174）把 `/api` 默认代理到 `http://127.0.0.1:8787`，可通过 `YM_API_TARGET` 覆盖；`/admin` 默认代理到后台开发服务器 `http://127.0.0.1:3006`，可通过 `YM_ADMIN_TARGET` 覆盖。
-- **尚未线上部署：** 当前仅完成仓库内的 Nginx 配置与文档，线上服务器尚未发布 `mobile/dist/` 与 `/m/` 配置，实际发布另行安排。
+- **线上部署：** 手机端 `/m/` 已发布到共享演示服务器，并完成 Nginx 配置检查、HTTPS + Basic 访客门、静态资源与 SPA 回退的在线冒烟检查；未修改 API、数据库或业务数据。完整记录见 [deploy/README.md](deploy/README.md)。
 
 ## API 代理与本地联调配置（已核实）
 
@@ -158,7 +158,7 @@ npm --prefix mobile test
 
 - **已部署共享演示环境，非正式生产**：云服务器（OpenCloudOS 9.6 + Nginx 1.29 + Node.js 24 + MySQL 8.4）已上线公网 IPv4 + 可信 Let's Encrypt IP HTTPS（约 160 小时短周期证书，certbot 定时续期并自动重载 Nginx）；MySQL 仅监听 `127.0.0.1`，API 仅监听 `127.0.0.1:3210`，静态页有共享 Basic 访客门、`/api/` 由后端会话/CSRF 保护；宝塔面板保持在 8888 未被修改。运维细节、续期与备份证据及回滚步骤见 [deploy/README.md](deploy/README.md) 与 [docs/server-operations.md](docs/server-operations.md) 第 8 节。
 - 已在真实 MySQL 和真实 HTTPS 反向代理上完成端到端验证：迁移/bootstrap、24 个账号登录、Cookie 标记、CSRF 失败 403、旧 `expectedRevision` 409、并发写入一成功一冲突、跨角色/越权 403、大屏接口登录 200 / 匿名 401、服务重启后会话保持、业务备份恢复、全库 dump 恢复演练、浏览器真实登录与页面渲染（HTTPS smoke 34/34，浏览器 smoke 14/15，唯一失效为登录前匿名大屏按设计 401 的 console 日志）。
-- 刻意保留的限制：到期/逾期提醒无后台定时调度（需显式调用 `runDueReminders` 命令）；业务持久化为演示规模（事务内全量重写业务表），依赖单行锁与全局 revision，不适合高并发生产写入；账号能力有限；大屏无共享来源的指标、历史趋势与地图坐标继续使用合成演示数据；手机端首版只做责任人网页版（不做微信接入、推送、短信、附件上传、定位、录音、电子签名或离线办理），且线上尚未部署 `/m/`；备份只有本机保留（无远程/异地备份、无备份加密，无高可用）；IP HTTPS 证书为短周期，依赖本机定时续期；云安全组当前未公网放行 8888 与 3306（3306 仅回环，8888 面板进程在本机运行）。
+- 刻意保留的限制：到期/逾期提醒无后台定时调度（需显式调用 `runDueReminders` 命令）；业务持久化为演示规模（事务内全量重写业务表），依赖单行锁与全局 revision，不适合高并发生产写入；账号能力有限；大屏无共享来源的指标、历史趋势与地图坐标继续使用合成演示数据；手机端首版只做责任人网页版（不做微信接入、推送、短信、附件上传、定位、录音、电子签名或离线办理），且 `/m/` 仅部署在共享演示环境、尚非生产服务；备份只有本机保留（无远程/异地备份、无备份加密，无高可用）；IP HTTPS 证书为短周期，依赖本机定时续期；云安全组当前未公网放行 8888 与 3306（3306 仅回环，8888 面板进程在本机运行）。
 - 所有演示数据均为合成数据；发现疑似真实个人信息或凭据泄漏时应立即停止演示并清理。
 
 验证命令（按目录执行）：根目录 `npm run build`；`admin/` 下 `corepack pnpm build`（含 `vue-tsc --noEmit`）；`mobile/` 下 `npm --prefix mobile run typecheck`、`npm --prefix mobile run build`；`server/` 下 `npm run typecheck`。已有测试脚本：根目录 `npm test`、`admin/` 下 `corepack pnpm test`、`mobile/` 下 `npm --prefix mobile test`、`server/` 下 `npm test`。

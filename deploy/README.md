@@ -21,7 +21,7 @@ The repository files here are templates only; real hostnames/IPs and secrets are
 
 ## Installed topology and repository deployment target
 
-- `/` — static screen build in `/var/www/yang`; `/admin/` — business admin build in `/var/www/yang/admin`. `/m/` is configured in the repository Nginx template to serve a mobile H5 build from `/var/www/yang/m`, but the mobile build and Nginx change have not yet been installed on the live server.
+- `/` — static screen build in `/var/www/yang`; `/admin/` — business admin build in `/var/www/yang/admin`; `/m/` — responsibility-person mobile H5 build in `/var/www/yang/m` (published 2026-12-17 UTC).
 - `/api/` — Nginx proxies to `127.0.0.1:3210` with `Host $http_host`, `X-Real-IP $remote_addr`, **`X-Forwarded-For $remote_addr`** (overwrites client input), `X-Forwarded-Proto https`; `auth_basic off` there so the backend's own session/CSRF/role checks are authoritative.
 - Static pages (`/`, `/admin/`, `/m/` and their assets) require a shared HTTP Basic visitor gate (`/etc/nginx/yang-gate.htpasswd`, mode 0640 `root:nginx`). The gate credential is distributed separately from the per-account demo credentials; it is an extra barrier, not application authentication.
 - MySQL 8.4 (`mysqld.service`) listens on `127.0.0.1:3306` only (`/etc/my.cnf.d/yang.cnf`, `mysqlx=OFF`). App connects over TLS using `/etc/yang/mysql-ca.pem` (0644, copied from `/var/lib/mysql/ca.pem`) via `YM_DB_SSL_CA`; `caching_sha2_password` never uses RSA key retrieval.
@@ -63,7 +63,7 @@ The repository files here are templates only; real hostnames/IPs and secrets are
 
 **Unsaved drafts:** unsubmitted feedback, delay-request and follow-up content is kept only in the browser, isolated by account + task + form kind; it is not sent to `/api/` until the user submits, and submitting or logging out clears the matching drafts. Drafts need no server storage, schema change or API change.
 
-**Build (not yet done on the live host):**
+**Build and deployment (live deployment completed 2026-12-17 UTC):**
 
 ```sh
 npm --prefix mobile ci            # requires mobile/package-lock.json
@@ -80,7 +80,7 @@ rsync -a --delete mobile/dist/ /var/www/yang/m/
 chown -R root:nginx /var/www/yang/m
 ```
 
-**Current status:** only the repository-side Nginx configuration and documentation are in place. `/m/` has **not** been deployed or smoke-tested on the live host; nothing changes there until an operator installs the updated rendered site config (`nginx -t && systemctl reload nginx`) and copies the mobile build into `/var/www/yang/m/`.
+**Deployment record (2026-12-17 UTC):** published `mobile/dist/` to `/var/www/yang/m/` and installed the rendered site config at `/etc/nginx/conf.d/yang.conf`. The previous config is backed up as `/var/backups/yang/web/yang.conf.20261217T142009Z`. `nginx -t` passed before reload; `nginx.service` remained active. The H5 entry and hashed JS/CSS return 200 behind the existing Basic visitor gate; unauthenticated `/m/` returns 401; `/m` redirects to `/m/`; an SPA deep link returns the app shell; `/api/business/bootstrap` remains 401 without an application session. A 390px mobile Chromium smoke confirmed the login page loads without horizontal overflow. No API, database, account, or business data was changed. This is a shared demo deployment, not a production launch.
 
 ## Basic visitor gate
 
