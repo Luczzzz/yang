@@ -51,16 +51,21 @@ export function createMobileClient(options: Options) {
   let refreshPromise: Promise<boolean> | null = null
   const notify = () => options.changed?.()
   const draftPrefix = (id: string) => `ym-mobile-draft:${encodeURIComponent(id)}:`
+  const actorStorageKey = 'ym-mobile-last-actor'
   const draftKey = (actorId: string, taskId: string, kind: FormKind) => `${draftPrefix(actorId)}${encodeURIComponent(taskId)}:${kind}`
   const storageTry = <T>(action: () => T): T | undefined => {
     try { return action() } catch { state.storageWarning = '浏览器无法临时保存内容，请保持当前页面打开'; return undefined }
   }
-  function hasSavedDraft(actorId?: string): boolean {
-    const prefix = actorId ? draftPrefix(actorId) : 'ym-mobile-draft:'
+  function hasSavedDraft(actorId: string): boolean {
+    const prefix = draftPrefix(actorId)
     return storageTry(() => {
       for (let i = 0; i < options.storage.length; i++) {
         const key = options.storage.key(i)
-        if (key?.startsWith(prefix) && options.storage.getItem(key)) return true
+        if (!key?.startsWith(prefix)) continue
+        try {
+          const saved = JSON.parse(options.storage.getItem(key) || '{}') as SavedForm
+          if (Object.values(saved.draft ?? {}).some(value => typeof value === 'string' && value.trim())) return true
+        } catch { /* 损坏草稿不算可恢复内容 */ }
       }
       return false
     }) ?? false
@@ -91,12 +96,18 @@ export function createMobileClient(options: Options) {
   }
   function apply(data: Projection) {
     state.actor = data.actor; state.tasks = data.tasks; state.revision = data.revision
+    storageTry(() => options.storage.setItem(actorStorageKey, data.actor.id))
     state.loaded = true; dataVersion++
   }
-  function expire(message = '登录状态已失效，请重新登录，未提交内容已保留') {
-    persist(); generation++; dataVersion++
+  function expire(message?: string, knownActorId?: string) {
+    persist()
+    const actorId = knownActorId || (state.actor?.role === 'responsible'
+      ? state.actor.id
+      : storageTry(() => options.storage.getItem(actorStorageKey) || ''))
+    const draftsExist = Boolean(actorId && hasSavedDraft(actorId))
+    generation++; dataVersion++
     state.actor = null; state.tasks = []; state.form = null; state.loaded = false; csrf = ''
-    state.error = message
+    state.error = message ?? (draftsExist ? '登录状态已失效，请重新登录；未提交内容已保留' : '登录状态已失效，请重新登录')
   }
   function refresh(force = false, requireFresh = false): Promise<boolean> {
     if (!state.actor || state.actor.role !== 'responsible' || (state.busy && !force)) return Promise.resolve(false)
@@ -147,12 +158,13 @@ export function createMobileClient(options: Options) {
       const data = await request<{ actor: Actor }>('/api/auth/me')
       if (epoch !== generation) return
       state.actor = data.actor
+      storageTry(() => options.storage.setItem(actorStorageKey, data.actor.id))
       if (data.actor.role === 'responsible') await refresh(true)
     } catch (error) {
       if (epoch !== generation) return
       if (error instanceof RequestError && error.status === 401) {
-        const draftsExist = hasSavedDraft(state.actor?.role === 'responsible' ? state.actor.id : undefined)
-        expire(draftsExist ? '登录状态已失效，请重新登录；未提交内容已保留' : '')
+        const lastActor = storageTry(() => options.storage.getItem(actorStorageKey) || '')
+        expire(lastActor ? undefined : '', lastActor || undefined)
       } else state.error = '无法连接服务，请检查网络后重试'
     } finally { state.ready = true; state.busy = false; notify() }
   }
@@ -163,6 +175,7 @@ export function createMobileClient(options: Options) {
       const data = await request<{ actor: Actor }>('/api/auth/login', { username, password })
       if (epoch !== generation) return false
       state.actor = data.actor; state.form = null; state.tasks = []; state.loaded = false
+      storageTry(() => options.storage.setItem(actorStorageKey, data.actor.id))
       if (data.actor.role === 'responsible') await refresh(true)
       return true
     } catch (error) {
@@ -186,9 +199,10 @@ export function createMobileClient(options: Options) {
   }
   function saveDraft(draft: Draft) {
     if (!state.form || !state.actor || state.busy) return
-    state.form.draft = { ...draft }
     const task = state.tasks.find(item => item.id === state.form?.taskId)
-    if (task && state.error === validateDraft(state.form.kind, state.form.draft, task)) state.error = ''
+    const previousValidation = task ? validateDraft(state.form.kind, state.form.draft, task) : ''
+    state.form.draft = { ...draft }
+    if (task && previousValidation && state.error === previousValidation) state.error = validateDraft(state.form.kind, draft, task)
     if (state.error === '网络异常，尚未提交，请检查连接后重试') state.error = ''
     persist(); notify()
   }
@@ -214,8 +228,9 @@ export function createMobileClient(options: Options) {
   }
   function savedDrafts(): Array<{ taskId: string; kind: FormKind }> {
     if (!state.actor) return []
+    const actorId = state.actor.id
     return storageTry(() => {
-      const prefix = draftPrefix(state.actor!.id)
+      const prefix = draftPrefix(actorId)
       const drafts: Array<{ taskId: string; kind: FormKind }> = []
       for (let i = 0; i < options.storage.length; i++) {
         const key = options.storage.key(i)
@@ -266,6 +281,7 @@ export function createMobileClient(options: Options) {
       const data = await request<{ actor: Actor }>('/api/auth/me')
       if (data.actor.id !== owner) {
         if (owner) storageTry(() => {
+          options.storage.removeItem(actorStorageKey)
           for (let i = options.storage.length - 1; i >= 0; i--) {
             const key = options.storage.key(i)
             if (key?.startsWith(draftPrefix(owner))) options.storage.removeItem(key)
@@ -277,6 +293,7 @@ export function createMobileClient(options: Options) {
       }
       await request('/api/auth/logout', {})
       if (owner) storageTry(() => {
+        options.storage.removeItem(actorStorageKey)
         for (let i = options.storage.length - 1; i >= 0; i--) {
           const key = options.storage.key(i)
           if (key?.startsWith(draftPrefix(owner))) options.storage.removeItem(key)
@@ -288,6 +305,7 @@ export function createMobileClient(options: Options) {
       if (error instanceof RequestError && error.status === 401) {
         const owner = state.actor?.id
         if (owner) storageTry(() => {
+          options.storage.removeItem(actorStorageKey)
           for (let i = options.storage.length - 1; i >= 0; i--) {
             const key = options.storage.key(i)
             if (key?.startsWith(draftPrefix(owner))) options.storage.removeItem(key)

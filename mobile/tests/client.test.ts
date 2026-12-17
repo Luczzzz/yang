@@ -111,6 +111,41 @@ test('首次访问未登录时显示普通登录页而不是会话过期警告',
   assert.equal(client.state.error, '')
 })
 
+test('过期会话只有存在同一账号的非空草稿时才提示草稿已保留', async () => {
+  const storage = memoryStorage()
+  const actorPrefix = 'ym-mobile-draft:person-1:'
+  storage.setItem('ym-mobile-last-actor', 'person-1')
+  storage.setItem(`${actorPrefix}RW-empty:submitResponse`, JSON.stringify({ draft: {} }))
+  const client = createMobileClient({ storage, fetch: async (url) => {
+    if (url === '/api/auth/me') return Response.json({ actor, csrfToken: 'csrf' })
+    return Response.json(projection())
+  } })
+  await client.restore()
+  client.openForm('RW-1', 'submitResponse')
+  client.saveDraft({ explanation: '本账号可恢复内容' })
+  const expired = createMobileClient({ storage, fetch: async () => Response.json({}, { status: 401 }) })
+  await expired.restore()
+  assert.match(expired.state.error, /未提交内容已保留/)
+  const otherStorage = memoryStorage()
+  otherStorage.setItem('ym-mobile-last-actor', 'person-1')
+  otherStorage.setItem('ym-mobile-draft:person-2:RW-2:submitResponse', JSON.stringify({ draft: { explanation: '他人内容' } }))
+  const other = createMobileClient({ storage: otherStorage, fetch: async () => Response.json({}, { status: 401 }) })
+  await other.restore()
+  assert.doesNotMatch(other.state.error, /未提交内容已保留/)
+})
+
+test('输入修复当前字段后，校验提示同步更新', async () => {
+  const client = createMobileClient({ storage: memoryStorage(), fetch: async (url) => {
+    if (url === '/api/auth/me') return Response.json({ actor, csrfToken: 'csrf' })
+    return Response.json(projection())
+  } })
+  await client.restore(); client.openForm('RW-1', 'submitResponse')
+  assert.equal(await client.submit(), false)
+  assert.equal(client.state.error, '请填写任务办理说明')
+  client.saveDraft({ explanation: '已联系核实' })
+  assert.equal(client.state.error, '请选择任务办理结果')
+})
+
 test('成功刷新清除先前的网络错误提示', async () => {
   let online = false
   const client = createMobileClient({ storage: memoryStorage(), fetch: async (url) => {
