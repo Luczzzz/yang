@@ -56,6 +56,9 @@ export function createMobileClient(options: Options) {
   const storageTry = <T>(action: () => T): T | undefined => {
     try { return action() } catch { state.storageWarning = '浏览器无法临时保存内容，请保持当前页面打开'; return undefined }
   }
+  function hasNonEmptyDraft(draft: Draft | undefined): boolean {
+    return Object.values(draft ?? {}).some(value => typeof value === 'string' && value.trim())
+  }
   function hasSavedDraft(actorId: string): boolean {
     const prefix = draftPrefix(actorId)
     return storageTry(() => {
@@ -64,7 +67,7 @@ export function createMobileClient(options: Options) {
         if (!key?.startsWith(prefix)) continue
         try {
           const saved = JSON.parse(options.storage.getItem(key) || '{}') as SavedForm
-          if (Object.values(saved.draft ?? {}).some(value => typeof value === 'string' && value.trim())) return true
+          if (hasNonEmptyDraft(saved.draft)) return true
         } catch { /* 损坏草稿不算可恢复内容 */ }
       }
       return false
@@ -96,7 +99,7 @@ export function createMobileClient(options: Options) {
   }
   function apply(data: Projection) {
     state.actor = data.actor; state.tasks = data.tasks; state.revision = data.revision
-    storageTry(() => options.storage.setItem(actorStorageKey, data.actor.id))
+    if (data.actor.role === 'responsible') storageTry(() => options.storage.setItem(actorStorageKey, data.actor.id))
     state.loaded = true; dataVersion++
   }
   function expire(message?: string, knownActorId?: string) {
@@ -158,8 +161,10 @@ export function createMobileClient(options: Options) {
       const data = await request<{ actor: Actor }>('/api/auth/me')
       if (epoch !== generation) return
       state.actor = data.actor
-      storageTry(() => options.storage.setItem(actorStorageKey, data.actor.id))
-      if (data.actor.role === 'responsible') await refresh(true)
+      if (data.actor.role === 'responsible') {
+        storageTry(() => options.storage.setItem(actorStorageKey, data.actor.id))
+        await refresh(true)
+      }
     } catch (error) {
       if (epoch !== generation) return
       if (error instanceof RequestError && error.status === 401) {
@@ -175,8 +180,10 @@ export function createMobileClient(options: Options) {
       const data = await request<{ actor: Actor }>('/api/auth/login', { username, password })
       if (epoch !== generation) return false
       state.actor = data.actor; state.form = null; state.tasks = []; state.loaded = false
-      storageTry(() => options.storage.setItem(actorStorageKey, data.actor.id))
-      if (data.actor.role === 'responsible') await refresh(true)
+      if (data.actor.role === 'responsible') {
+        storageTry(() => options.storage.setItem(actorStorageKey, data.actor.id))
+        await refresh(true)
+      }
       return true
     } catch (error) {
       state.error = error instanceof RequestError ? error.message : '网络异常，请检查连接后重新登录'
@@ -195,7 +202,7 @@ export function createMobileClient(options: Options) {
       if (typeof saved.draft?.[key] === 'string') draft[key] = saved.draft[key]
     }
     state.form = { taskId, kind, draft, revision: state.revision, uncertain: saved.uncertain === true, verifiedRevision: undefined }
-    state.error = ''; state.message = Object.keys(draft).length ? '已恢复未提交内容，请核对后提交' : ''; notify()
+    state.error = ''; state.message = hasNonEmptyDraft(draft) ? '已恢复未提交内容，请核对后提交' : ''; notify()
   }
   function saveDraft(draft: Draft) {
     if (!state.form || !state.actor || state.busy) return
@@ -242,9 +249,7 @@ export function createMobileClient(options: Options) {
         if (!['submitResponse', 'requestExtension', 'addFollowUp'].includes(kind)) continue
         try {
           const saved = JSON.parse(options.storage.getItem(key) || '{}') as SavedForm
-          if (Object.values(saved.draft ?? {}).some(value => typeof value === 'string' && value.trim())) {
-            drafts.push({ taskId: decodeURIComponent(suffix.slice(0, split)), kind })
-          }
+          if (hasNonEmptyDraft(saved.draft)) drafts.push({ taskId: decodeURIComponent(suffix.slice(0, split)), kind })
         } catch { /* 略过损坏草稿 */ }
       }
       return drafts
@@ -258,7 +263,7 @@ export function createMobileClient(options: Options) {
       if (!raw) continue
       try {
         const saved = JSON.parse(raw) as SavedForm
-        if (Object.values(saved.draft ?? {}).some(value => typeof value === 'string' && value.trim())) kinds.push(kind)
+        if (hasNonEmptyDraft(saved.draft)) kinds.push(kind)
       } catch { /* 略过损坏草稿 */ }
     }
     return kinds
