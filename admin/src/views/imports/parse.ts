@@ -4,7 +4,9 @@ import { previewScreenRows, screenFields } from '@/business/screen-data'
 export const SCREEN_DATA_SHEET = '基础数据'
 export const SCREEN_DATA_HEADERS = ['项目编号', '项目名称', '数值'] as const
 
-export type ScreenDataRow = { key: string; value: unknown }
+export type ScreenDataRow = { key: string; value: unknown; rowNumber?: number }
+
+const editableFieldKeys = new Set(screenFields.map((field) => field.key))
 
 function cellText(value: unknown) {
   if (typeof value === 'number') return String(value)
@@ -21,6 +23,10 @@ function normalizeScreenCell(value: unknown): unknown {
     return text
   }
   return value
+}
+
+function isBlankScreenValue(value: unknown) {
+  return value === '' || value === undefined || value === null
 }
 
 export type ParsedScreenData = {
@@ -40,15 +46,22 @@ export function parseScreenDataRows(rows: unknown[][]): ParsedScreenData {
   const keyCol = headers.indexOf('项目编号')
   const valueCol = headers.indexOf('数值')
   const dataRows: ScreenDataRow[] = []
+  let hasContentRow = false
   for (let index = headerIndex + 1; index < rows.length; index++) {
     const row = rows[index] ?? []
     if (row.every((value) => !cellText(value))) continue
-    dataRows.push({
-      key: cellText(row[keyCol]),
-      value: normalizeScreenCell(row[valueCol])
-    })
+    hasContentRow = true
+    const key = cellText(row[keyCol])
+    const value = normalizeScreenCell(row[valueCol])
+    if (editableFieldKeys.has(key) && isBlankScreenValue(value)) continue
+    dataRows.push({ key, value, rowNumber: index + 1 })
   }
-  if (dataRows.length === 0) throw new Error('基础数据表没有数据行')
+  if (dataRows.length === 0) {
+    if (hasContentRow) {
+      throw new Error('基础数据表没有数据行：有效项目数值均留空，留空表示不更新，请至少填写一个项目的数值')
+    }
+    throw new Error('基础数据表没有数据行')
+  }
   return { rows: dataRows, preview: previewScreenRows(dataRows) }
 }
 
@@ -60,7 +73,7 @@ export function buildScreenDataWorkbook(values: Record<string, number> = {}) {
       return [
         field.key,
         field.label,
-        typeof value === 'number' && Number.isFinite(value) ? value : field.value
+        typeof value === 'number' && Number.isFinite(value) ? value : ''
       ]
     })
   ]

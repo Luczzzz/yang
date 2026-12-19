@@ -23,8 +23,8 @@ test('BusinessPanel 所有 analytics 序列由 manualData 覆盖并回退静态�
   assert.deepEqual(resolved.warn.warn, [12, 15, 42, 19, 22, 23])
   assert.deepEqual(resolved.warn.handled, [10, 13, 33, 17, 20, 21])
   assert.deepEqual(resolved.warn.previous, [10, 12, 14, 16, 18, 21])
-  assert.equal(resolved.growth.source, 'manual')
-  assert.equal(resolved.warn.source, 'manual')
+  assert.equal(resolved.growth.source, 'mixed')
+  assert.equal(resolved.warn.source, 'mixed')
   assert.equal(resolved.growth.title, base.growth.title)
   assert.deepEqual(months, ['1月', '2月', '3月', '4月', '5月', '6月'])
   /* 不修改静态演示数据 */
@@ -49,7 +49,7 @@ test('仅部分图表有人工值时按图表标注来源，未知维度回退�
     },
   }
   const resolved = resolveAnalytics('sui', partially)
-  assert.equal(resolved.growth.source, 'manual')
+  assert.equal(resolved.growth.source, 'mixed')
   assert.equal(resolved.warn.source, 'demo')
   assert.equal(resolved.growth.current[0], 77)
   assert.deepEqual(resolved.warn.warn, analytics.sui.warn.warn)

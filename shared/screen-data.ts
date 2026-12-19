@@ -135,7 +135,7 @@ export function previewScreenRows(input: unknown) {
     else if (field.kind === 'latitude' && (value < -90 || value > 90)) message = '纬度须在 -90 至 90 之间'
     else if (field.kind === 'longitude' && (value < -180 || value > 180)) message = '经度须在 -180 至 180 之间'
     seen.add(key)
-    return { row: index + 2, key, label: field?.label ?? key, value: typeof value === 'number' ? value : null,
+    return { row: Number.isSafeInteger(item.rowNumber) && (item.rowNumber as number) > 0 ? item.rowNumber as number : index + 2, key, label: field?.label ?? key, value: typeof value === 'number' ? value : null,
       status: message ? '错误' as const : '可导入' as const, message: message || '校验通过' }
   })
   const errors = rows.filter(row => row.status === '错误').length

@@ -9,12 +9,13 @@ import {
   parseResponseRows
 } from '../src/views/questionnaire/parse'
 
-test('题本解析读取题干并清理换行，拒绝非单选和题号不连续', () => {
+test('题本解析读取题干并清理换行，兼容新旧体裁分节行，拒绝非单选和题号不连续', () => {
   const headers = ['题号', '类型', '标题', '选项1', '选项2', '选项3', '选项4', '选项5']
   const rows = [
     [],
     headers,
     ['题干', '第1部分'],
+    ['', '题干', '第2部分'],
     ['1', '单', '我不喜欢参加学校的课外活动。\n', '从不', '偶尔', '有时', '经常', '总是'],
     ['2', '单', '我心情时好时坏。\n', '从不', '偶尔', '有时', '经常', '总是']
   ]
@@ -25,6 +26,15 @@ test('题本解析读取题干并清理换行，拒绝非单选和题号不连�
   assert.equal(parsed.questions[0].title, '我不喜欢参加学校的课外活动。')
   assert.deepEqual(parsed.questions[0].options, ['从不', '偶尔', '有时', '经常', '总是'])
   assert.equal(parsed.questions[0].type, '单')
+
+  const sectionHeadingVariants = parseQuestionBankRows([
+    headers,
+    ['题干', '第1部分'],
+    ['', '题干', '第1部分'],
+    ['1', '单', '唯一题目', '甲', '乙']
+  ])
+  assert.deepEqual(sectionHeadingVariants.issues, [])
+  assert.equal(sectionHeadingVariants.questions.length, 1)
 
   const invalidType = parseQuestionBankRows([
     headers,
@@ -39,6 +49,24 @@ test('题本解析读取题干并清理换行，拒绝非单选和题号不连�
     ['3', '单', '第三题', '甲', '乙']
   ])
   assert.ok(invalidNumbers.issues.some((issue) => issue.includes('连续编号')))
+
+  const nonSectionInvalidNumbers = parseQuestionBankRows([
+    headers,
+    ['二', '单', '第二题', '甲', '乙'],
+    ['', '单', '缺题号', '甲', '乙'],
+    ['题干', '单', '题干不是分节', '甲', '乙'],
+    ['甲', '第1部分'],
+    ['1', '单', '唯一题目', '甲', '乙']
+  ])
+  assert.deepEqual(nonSectionInvalidNumbers.questions.length, 1)
+  for (const rowNumber of [2, 3, 4, 5]) {
+    assert.ok(
+      nonSectionInvalidNumbers.issues.some(
+        (issue) => issue.includes(`第 ${rowNumber} 行`) && issue.includes('题号')
+      ),
+      nonSectionInvalidNumbers.issues.join('；')
+    )
+  }
 
   assert.throws(
     () => parseQuestionBankRows([['甲', '乙']]),

@@ -46,6 +46,10 @@
 - 请求体：默认上限 2 MiB（`YM_BODY_LIMIT_BYTES`）；有请求体时只接受 `application/json`。
 - 错误统一格式：`{ "error": "<code>", "message": "…", …附加字段 }`。
 
+## 数据管理扩展
+
+基础数据维护、三类导入、screenData / manualData 字段及迁移部署要求见 [数据管理与导入中心](data-management.md)。这些命令沿用以下会话、CSRF 和 revision 规则。
+
 ## 接口
 
 | 方法 | 路径 | 认证 | 说明 |

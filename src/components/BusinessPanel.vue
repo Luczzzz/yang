@@ -6,16 +6,20 @@ import { months, resolveAnalytics } from '../data/analytics.js'
 const LineChart = defineAsyncComponent(() => import('./LineChart.vue'))
 const dim = defineModel({ type: String, required: true })
 const data = computed(() => resolveAnalytics(dim.value))
-const tagText = (chart) => (chart.source === 'manual' ? '人工维护' : '演示数据')
+const tagText = (chart) => ({ manual: '人工维护', mixed: '人工维护 · 部分演示', demo: '演示数据' }[chart.source])
 const growthTagTitle = computed(() =>
   data.value.growth.source === 'manual'
     ? '增长趋势与同比/环比来自基础数据的人工维护值'
-    : '后台没有人员历史快照，增长趋势与同比/环比为合成演示数据',
+    : data.value.growth.source === 'mixed'
+      ? '部分月份为人工维护，其余月份仍为演示数据，同比和环比可能混合两种来源'
+      : '后台没有人员历史快照，增长趋势与同比/环比为合成演示数据',
 )
 const warnTagTitle = computed(() =>
   data.value.warn.source === 'manual'
     ? '预警与处置趋势来自基础数据的人工维护值'
-    : '后台没有历史月度快照，预警与处置趋势为合成演示数据',
+    : data.value.warn.source === 'mixed'
+      ? '部分月份为人工维护，其余月份仍为演示数据，同比和环比可能混合两种来源'
+      : '后台没有历史月度快照，预警与处置趋势为合成演示数据',
 )
 
 const pct = (cur, prev) => (prev ? (cur - prev) / prev : 0)

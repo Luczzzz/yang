@@ -110,14 +110,16 @@ const CHART_SERIES = {
 }
 
 function resolveChart(base, values, dim, chart) {
-  let manual = false
+  let manual = 0
+  let total = 0
   const chartData = { ...base }
   for (const [prop, suffix] of CHART_SERIES[chart]) {
     const series = []
     base[prop].forEach((fallback, month) => {
       const raw = values?.[`analytics.${dim}.${suffix}.${month}`]
+      total++
       if (typeof raw === 'number' && Number.isFinite(raw)) {
-        manual = true
+        manual++
         series.push(raw)
       } else {
         series.push(fallback)
@@ -125,7 +127,7 @@ function resolveChart(base, values, dim, chart) {
     })
     chartData[prop] = series
   }
-  chartData.source = manual ? 'manual' : 'demo'
+  chartData.source = manual === total ? 'manual' : manual > 0 ? 'mixed' : 'demo'
   return chartData
 }
 

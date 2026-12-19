@@ -1,4 +1,4 @@
-import { automaticScreenKeys, previewScreenRows } from '../../../shared/screen-data.ts'
+import { screenFields, previewScreenRows } from '../../../shared/screen-data.ts'
 import type { ScreenDataState } from '../../../shared/screen-data.ts'
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise'
 import type { DbConnection, DbPool } from '../db/pool.ts'
@@ -253,7 +253,8 @@ export function validateDatabase(db: Database) {
     if (!state.values || typeof state.values !== 'object' || Array.isArray(state.values) || !Array.isArray(state.batches) || typeof state.updatedAt !== 'string') throw new Error('基础数据格式错误')
     const rows = Object.entries(state.values).map(([key, value]) => ({ key, value }))
     // Ignore retired manual keys after a metric acquires an automatic source.
-    const editableRows = rows.filter(row => !(automaticScreenKeys as readonly string[]).includes(row.key))
+    const editableKeys = new Set(screenFields.map(field => field.key))
+    const editableRows = rows.filter(row => editableKeys.has(row.key))
     if (editableRows.length && previewScreenRows(editableRows).summary.errors) throw new Error('基础数据数值无效')
   }
 }

@@ -3,7 +3,7 @@
   import { useRoute, useRouter } from 'vue-router'
   import type { Revision } from '@/api/business'
   import { useBusiness } from '@/business/store'
-  import { effectiveScreenValues, previewScreenRows } from '@/business/screen-data'
+  import { previewScreenRows } from '@/business/screen-data'
   import { roundProgress, versionLabel } from '@/business/questionnaire'
   import type { ScreenDataRow } from './parse'
   import {
@@ -173,7 +173,7 @@
   }
 
   function downloadScreenTemplate() {
-    downloadScreenDataTemplate(effectiveScreenValues(store.screenData))
+    downloadScreenDataTemplate(store.screenData.values)
   }
 
   // 统一导入历史
@@ -251,7 +251,7 @@
           <div class="panel-intro">
             <h2>大屏基础数据</h2>
             <p>
-              使用工作表“基础数据”，表头为“项目编号、项目名称、数值”；项目名称仅作提示，项目编号需为可人工维护的固定项目。任一错误整批拒绝，全量校验通过后才可导入。
+              使用工作表“基础数据”，表头为“项目编号、项目名称、数值”；项目名称仅作提示，项目编号需为可人工维护的固定项目。下载表仅预填已保存数值，未保存项目数值留空，留空表示不更新；任一错误整批拒绝，校验通过后才可导入。
             </p>
           </div>
           <div class="toolbar">
