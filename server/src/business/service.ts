@@ -13,6 +13,16 @@ import type {
 } from '../domain/workflow.ts'
 import { initialStaff, staffDirectory, workflow } from '../domain/workflow.ts'
 import { seed } from '../domain/seed.ts'
+import {
+  adjustRoundRoster,
+  createRound,
+  emptyQuestionnaire,
+  importResponses,
+  previewImport,
+  registerVersion,
+  voidResponse
+} from '../domain/questionnaire.ts'
+import type { QuestionnaireImportPreview, QuestionnaireState } from '../domain/questionnaire.ts'
 import { loadSnapshot, persistSnapshot } from './repository.ts'
 import { writeBusinessBackup } from './backup.ts'
 
@@ -23,6 +33,7 @@ export type BusinessProjection = {
   tasks: TaskView[]
   notifications: NotificationView[]
   staff: StaffMember[]
+  questionnaires: QuestionnaireState
   revision: number
 }
 
@@ -65,6 +76,7 @@ export function buildProjection(db: Database, actor: Actor, revision: number): B
     tasks: flow.listTaskViews(),
     notifications: flow.listNotifications(),
     staff: scopedStaff(db, actor),
+    questionnaires: isPlatform ? (db.questionnaire ?? emptyQuestionnaire()) : emptyQuestionnaire(),
     revision
   }
 }
@@ -76,9 +88,7 @@ export async function getBootstrap(
 ): Promise<BusinessProjection> {
   return withReadSnapshot(pool, async (conn) => {
     const { db, meta } = await loadSnapshot(conn)
-    if (!meta.initialized) {
-      throw new AppError(503, 'not_initialized', '共享业务数据尚未初始化，请先运行 bootstrap 脚本')
-    }
+    assertInitialized(meta)
     try {
       return buildProjection(db, actor, meta.revision)
     } catch (error) {
@@ -89,6 +99,12 @@ export async function getBootstrap(
 
 function requirePlatform(actor: Actor, action: string) {
   if (actor.role !== 'platform_admin') throw forbidden(`仅平台管理员可以${action}`)
+}
+
+function assertInitialized(meta: { initialized: boolean }) {
+  if (!meta.initialized) {
+    throw new AppError(503, 'not_initialized', '共享业务数据尚未初始化，请先运行 bootstrap 脚本')
+  }
 }
 
 function inputOf(args: Record<string, unknown>) {
@@ -242,6 +258,16 @@ const commands: Record<string, CommandHandler> = {
     const config = isPlainObject(args.config) ? args.config : {}
     return workflow(db, actor).runDueReminders(localTime(), config as never)
   },
+  registerQuestionnaireVersion: ({ db, actor }, args) =>
+    registerVersion(db, actor, inputOf(args), localTime()),
+  createQuestionnaireRound: ({ db, actor }, args) =>
+    createRound(db, actor, inputOf(args), localTime()),
+  adjustQuestionnaireRoundRoster: ({ db, actor }, args) =>
+    adjustRoundRoster(db, actor, requireString(args, 'roundId'), inputOf(args), localTime()),
+  importQuestionnaireResponses: ({ db, actor }, args) =>
+    importResponses(db, actor, inputOf(args), localTime()),
+  voidQuestionnaireResponse: ({ db, actor }, args) =>
+    voidResponse(db, actor, requireString(args, 'responseId'), inputOf(args), localTime()),
   resetDemoData: ({ db, config }, args) => {
     // 该命令在 executeCommand 中单独处理（需要先写备份文件）。
     void args
@@ -310,12 +336,33 @@ export function applyCommand(
   }
 }
 
+export async function previewQuestionnaireImport(
+  pool: DbPool,
+  actor: Actor,
+  body: unknown
+): Promise<QuestionnaireImportPreview> {
+  if (actor.role !== 'platform_admin') throw forbidden('仅平台管理员可以查看问卷导入预览')
+  if (!isPlainObject(body)) throw badRequest('请求体必须是 JSON 对象')
+  const roundId = typeof body.roundId === 'string' ? body.roundId.trim() : ''
+  if (!roundId) throw badRequest('缺少参数：roundId')
+  try {
+    return await withReadSnapshot(pool, async (conn) => {
+      const { db, meta } = await loadSnapshot(conn)
+      assertInitialized(meta)
+      return previewImport(db, actor, roundId, body.rows)
+    })
+  } catch (error) {
+    throw mapDomainError(error)
+  }
+}
+
 export async function resetBusinessSnapshot(db: Database, config: Config, revision: number) {
   const backupPath = await writeBusinessBackup(config, db, revision, 'reset')
   const fresh = seed(Date.now())
   db.next = fresh.next
   db.rows = fresh.rows
   db.workflow = fresh.workflow
+  db.questionnaire = fresh.questionnaire
   return backupPath
 }
 
@@ -338,9 +385,7 @@ export async function executeCommand(
   try {
     return await withTransaction(pool, async (conn) => {
       const { db, meta } = await loadSnapshot(conn, { forUpdate: true })
-      if (!meta.initialized) {
-        throw new AppError(503, 'not_initialized', '共享业务数据尚未初始化，请先运行 bootstrap 脚本')
-      }
+      assertInitialized(meta)
       if (meta.revision !== expectedRevision) {
         throw conflict('数据已被其他用户修改，请刷新后重试', 'revision_conflict', meta.revision)
       }

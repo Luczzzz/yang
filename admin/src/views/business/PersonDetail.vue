@@ -3,7 +3,13 @@
   import { useRouter } from 'vue-router'
   import { useBusiness } from '@/business/store'
   import type { Person, Visit } from '@/business/model'
+  import {
+    responsesForPerson,
+    roundName as questionnaireRoundName,
+    versionLabel as questionnaireVersionLabel
+  } from '@/business/questionnaire'
   import CategoryTag from './CategoryTag.vue'
+  import ResponseDrawer from '../questionnaire/ResponseDrawer.vue'
 
   const props = defineProps<{ personId: string }>()
   const emit = defineEmits<{ back: []; edit: [person: Person]; visit: [visit: Visit] }>()
@@ -28,6 +34,9 @@
       .filter((task) => Boolean(task.alertId && ids.has(task.alertId)))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   })
+
+  const responses = computed(() => responsesForPerson(store.questionnaires, props.personId))
+  const responseId = ref('')
 
   const info = computed(() => {
     const p = person.value
@@ -210,7 +219,35 @@
         </ElTableColumn>
       </ElTable>
     </section>
+    <section class="record-card">
+      <div class="section-head">
+        <h2>问卷作答记录</h2>
+        <span>共 {{ responses.length }} 份</span>
+      </div>
+      <ElTable :data="responses" row-key="id" empty-text="暂无问卷作答记录">
+        <ElTableColumn label="所属轮次" min-width="150" show-overflow-tooltip>
+          <template #default="{ row }">{{ questionnaireRoundName(store.questionnaires, row.roundId) }}</template>
+        </ElTableColumn>
+        <ElTableColumn label="问卷版本" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">{{ questionnaireVersionLabel(store.questionnaires, row.versionId) }}</template>
+        </ElTableColumn>
+        <ElTableColumn prop="filledAt" label="填写时间" width="150" />
+        <ElTableColumn label="状态" width="90">
+          <template #default="{ row }">
+            <ElTag :type="row.voided ? 'info' : 'success'" effect="light">{{
+              row.voided ? '已作废' : '有效'
+            }}</ElTag>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="操作" width="80" align="right">
+          <template #default="{ row }">
+            <ElButton link type="primary" @click="responseId = row.id">查看</ElButton>
+          </template>
+        </ElTableColumn>
+      </ElTable>
+    </section>
     <p class="updated">档案更新时间：{{ person.updatedAt }}</p>
+    <ResponseDrawer v-if="responseId" :response-id="responseId" @close="responseId = ''" />
   </section>
   <section v-else class="workspace">
     <ElButton :icon="ArrowLeft" @click="emit('back')">返回重点人员</ElButton>

@@ -8,7 +8,11 @@ import { clientIp } from '../auth/rate-limit.ts'
 import { applySecurityHeaders, sendJson } from './io.ts'
 import { assertSameOrigin, type HttpContext } from './auth.ts'
 import { handleLogin, handleLogout, handleMe } from './routes/auth.ts'
-import { handleBootstrap, handleCommands } from './routes/business.ts'
+import {
+  handleBootstrap,
+  handleCommands,
+  handleQuestionnaireImportPreview
+} from './routes/business.ts'
 import { handleScreenAlerts, handleScreenOverview } from './routes/screen.ts'
 import {
   handleCreateAccount,
@@ -69,6 +73,11 @@ async function route(ctx: HttpContext) {
   if (path === '/api/business/commands') {
     if (method !== 'POST') throw methodNotAllowed(['POST'])
     await handleCommands(ctx)
+    return
+  }
+  if (path === '/api/business/questionnaire-import/preview') {
+    if (method !== 'POST') throw methodNotAllowed(['POST'])
+    await handleQuestionnaireImportPreview(ctx)
     return
   }
   if (path === '/api/screen/overview') {

@@ -11,6 +11,8 @@ import {
 import type { Database, Category } from './model.ts'
 import { actorFromStaff, emptyWorkflow, initialStaff, workflow } from './workflow.ts'
 import type { Actor } from './workflow.ts'
+import { createRound, importResponses, registerVersion, voidResponse } from './questionnaire.ts'
+import { MSSMHS_QUESTIONS, MSSMHS_VERSION_NAME } from './mssmhs.ts'
 
 export function seed(base = Date.now()): Database {
   const db: Database = { next: 1001, rows: [], workflow: emptyWorkflow() }
@@ -502,6 +504,80 @@ export function seed(base = Date.now()): Database {
     ago(2200)
   )
   flow.reverseMerge(reversedMain.id, { reason: '核实为两起独立事件' }, ago(2150))
+
+  const platformAdmin: Actor = { id: 'admin-1', name: '平台管理员', role: 'platform_admin' }
+  const version = registerVersion(
+    db,
+    platformAdmin,
+    { name: MSSMHS_VERSION_NAME, questions: MSSMHS_QUESTIONS },
+    ago(60 * 24 * 30)
+  )
+  const round = createRound(
+    db,
+    platformAdmin,
+    { name: '2026年秋季重点人员心理测评', versionId: version.id },
+    ago(60 * 24 * 20)
+  )
+  const answersFor = (index: number) =>
+    Object.fromEntries(
+      version.questions.map((question) => [
+        String(question.number),
+        question.options[(index * 7 + question.number * 3) % question.options.length]
+      ])
+    )
+  const filledAtFor = (index: number) => ago(60 * 24 * 9 + index * 47)
+  const firstBatchRows = people.slice(0, 10).map((person, index) => ({
+    rowNumber: index + 2,
+    nationalId: person.nationalId,
+    filledAt: filledAtFor(index),
+    answers: answersFor(index)
+  }))
+  importResponses(
+    db,
+    platformAdmin,
+    {
+      roundId: round.id,
+      fileName: '2026年秋季心理测评第一批.xlsx',
+      rows: firstBatchRows
+    },
+    ago(60 * 24 * 8)
+  )
+  const secondBatchRows = [
+    ...people.slice(10, 16).map((person, offset) => {
+      const index = offset + 10
+      return {
+        rowNumber: offset + 2,
+        nationalId: person.nationalId,
+        filledAt: filledAtFor(index),
+        answers: answersFor(index)
+      }
+    }),
+    { ...firstBatchRows[0], rowNumber: 8 },
+    {
+      rowNumber: 9,
+      nationalId: people[2].nationalId,
+      filledAt: filledAtFor(30),
+      answers: answersFor(30)
+    }
+  ]
+  const secondBatch = importResponses(
+    db,
+    platformAdmin,
+    {
+      roundId: round.id,
+      fileName: '2026年秋季心理测评第二批.xlsx',
+      rows: secondBatchRows
+    },
+    ago(60 * 24 * 7)
+  )
+  const voidedId = secondBatch.createdResponseIds[secondBatch.createdResponseIds.length - 1]
+  voidResponse(
+    db,
+    platformAdmin,
+    voidedId,
+    { reason: '演示数据更正：重复填写' },
+    ago(60 * 24 * 6)
+  )
 
   return db
 }

@@ -48,7 +48,7 @@
           性别: r.sex,
           年龄: `${r.age} 岁`,
           关注标签: r.tags.join('、'),
-          身份证号码: r.nationalId || '未填写',
+          身份证号码: r.nationalId,
           户籍地: r.place,
           现居住地址: r.currentAddress || '未填写',
           在读学校: r.school || '未填写',
@@ -215,8 +215,8 @@
               </div>
             </div>
           </ElFormItem>
-          <ElFormItem label="身份证号码"
-            ><ElInput v-model.trim="form.nationalId" maxlength="18" placeholder="选填"
+          <ElFormItem label="身份证号码" required
+            ><ElInput v-model.trim="form.nationalId" maxlength="18" placeholder="请输入身份证号码"
           /></ElFormItem>
           <ElFormItem label="现居住地址"
             ><ElInput v-model.trim="form.currentAddress" maxlength="120" placeholder="选填"

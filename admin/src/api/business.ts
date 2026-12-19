@@ -1,5 +1,12 @@
 import axios from 'axios'
 import type { Entry } from '../business/model'
+import type {
+  QuestionnaireImportPreview,
+  QuestionnaireImportRow,
+  QuestionnaireQuestion,
+  QuestionnaireState
+} from '../business/questionnaire'
+import { emptyQuestionnaire } from '../business/questionnaire'
 import { roles } from '../business/workflow-shared'
 import type {
   Actor,
@@ -39,6 +46,7 @@ export type BusinessBootstrap = {
   tasks: TaskView[]
   notifications: NotificationView[]
   staff: StaffMember[]
+  questionnaires: QuestionnaireState
   revision: Revision
 }
 
@@ -74,6 +82,18 @@ export type BusinessCommandMap = {
   runDueReminders: { config: ReminderConfig }
   saveRecord: { input: Entry }
   toggleOrDelete: { id: string }
+  registerQuestionnaireVersion: {
+    input: { name: string; questions: QuestionnaireQuestion[] }
+  }
+  createQuestionnaireRound: { input: { name: string; versionId: string } }
+  adjustQuestionnaireRoundRoster: {
+    roundId: string
+    input: { addPersonIds?: string[]; removePersonIds?: string[]; reason: string }
+  }
+  importQuestionnaireResponses: {
+    input: { roundId: string; fileName?: string; rows: QuestionnaireImportRow[] }
+  }
+  voidQuestionnaireResponse: { responseId: string; input: { reason: string } }
   resetDemoData: { confirm: true }
 }
 
@@ -305,7 +325,21 @@ export function normalizeBootstrap(raw: unknown): BusinessBootstrap {
       ? (record.notifications as NotificationView[])
       : [],
     staff: Array.isArray(record.staff) ? (record.staff as StaffMember[]) : [],
+    questionnaires: normalizeQuestionnaireState(record.questionnaires),
     revision: typeof revision === 'number' || typeof revision === 'string' ? revision : 0
+  }
+}
+
+function normalizeQuestionnaireState(raw: unknown): QuestionnaireState {
+  if (!raw || typeof raw !== 'object') return emptyQuestionnaire()
+  const state = raw as Record<string, unknown>
+  return {
+    versions: Array.isArray(state.versions) ? (state.versions as QuestionnaireState['versions']) : [],
+    rounds: Array.isArray(state.rounds) ? (state.rounds as QuestionnaireState['rounds']) : [],
+    responses: Array.isArray(state.responses)
+      ? (state.responses as QuestionnaireState['responses'])
+      : [],
+    batches: Array.isArray(state.batches) ? (state.batches as QuestionnaireState['batches']) : []
   }
 }
 
@@ -326,6 +360,17 @@ export async function sendCommandApi<K extends BusinessCommandName>(
     url: '/api/business/commands',
     method: 'POST',
     data: { name, args, expectedRevision }
+  })
+}
+
+export async function previewQuestionnaireImportApi(
+  roundId: string,
+  rows: QuestionnaireImportRow[]
+): Promise<QuestionnaireImportPreview> {
+  return requestWithCsrfRetry<QuestionnaireImportPreview>({
+    url: '/api/business/questionnaire-import/preview',
+    method: 'POST',
+    data: { roundId, rows }
   })
 }
 

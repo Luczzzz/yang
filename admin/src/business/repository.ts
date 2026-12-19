@@ -2,6 +2,7 @@ import type { Database } from './model'
 import { validate } from './model'
 import { seed } from './seed'
 import { validateWorkflow } from './workflow'
+import { validateQuestionnaire } from './questionnaire'
 
 const key = 'yangguang-mumiao:admin:v3'
 export function repository(storage: Pick<Storage, 'getItem' | 'setItem'>) {
@@ -18,6 +19,7 @@ export function repository(storage: Pick<Storage, 'getItem' | 'setItem'>) {
       )
     }
     validateWorkflow(db)
+    validateQuestionnaire(db)
   }
   function commit(data: Database) {
     validateDatabase(data)

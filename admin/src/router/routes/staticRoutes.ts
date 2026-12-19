@@ -65,6 +65,14 @@ const sections: BusinessSection[] = [
     component: () => import('@/views/business/index.vue')
   },
   {
+    name: 'questionnaire',
+    path: '/questionnaires',
+    title: '问卷测评',
+    icon: 'Notebook',
+    roles: ['platform_admin'],
+    component: () => import('@/views/questionnaire/index.vue')
+  },
+  {
     name: 'accounts',
     path: '/accounts',
     title: '测试账号',

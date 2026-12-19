@@ -11,6 +11,8 @@ import type {
   WorkflowTask
 } from '../domain/workflow.ts'
 import { validateWorkflow } from '../domain/workflow-validation.ts'
+import { validateQuestionnaire } from '../domain/questionnaire.ts'
+import type { QuestionnaireState } from '../domain/questionnaire.ts'
 
 export type BusinessMeta = {
   revision: number
@@ -139,7 +141,7 @@ export async function loadSnapshot(
       age: Number(row.age),
       place: row.place,
       ...(row.photo !== null ? { photo: row.photo } : {}),
-      ...(row.national_id !== null ? { nationalId: row.national_id } : {}),
+      nationalId: row.national_id ?? '',
       ...(row.current_address !== null ? { currentAddress: row.current_address } : {}),
       ...(row.school !== null ? { school: row.school } : {}),
       ...(row.school_class !== null ? { schoolClass: row.school_class } : {}),
@@ -213,10 +215,17 @@ export async function loadSnapshot(
     notifications,
     staff: staff.length > 0 ? staff : initialStaff()
   }
+  const [questionnaireRows] = await conn.query<DocPacket[]>(
+    'SELECT doc FROM questionnaire_state WHERE id = 1'
+  )
+  const questionnaire = questionnaireRows[0]
+    ? parseJson<QuestionnaireState>(questionnaireRows[0].doc, '问卷')
+    : undefined
   const db: Database = {
     next: meta.nextSeq,
     rows: orderedRows.map((item) => item.row),
-    workflow
+    workflow,
+    ...(questionnaire ? { questionnaire } : {})
   }
   return { db, meta }
 }
@@ -233,6 +242,7 @@ export function validateDatabase(db: Database) {
     validate(row, db, row)
   }
   validateWorkflow(db)
+  validateQuestionnaire(db)
 }
 
 type MetaWriteOptions = {
@@ -254,6 +264,7 @@ export async function persistSnapshot(
   await conn.query('DELETE FROM workflow_tasks')
   await conn.query('DELETE FROM workflow_notifications')
   await conn.query('DELETE FROM workflow_staff')
+  await conn.query('DELETE FROM questionnaire_state')
 
   const personValues: unknown[][] = []
   const activityValues: unknown[][] = []
@@ -268,7 +279,7 @@ export async function persistSnapshot(
           row.age,
           row.place,
           row.photo ?? null,
-          row.nationalId ?? null,
+          row.nationalId,
           row.currentAddress ?? null,
           row.school ?? null,
           row.schoolClass ?? null,
@@ -406,6 +417,13 @@ export async function persistSnapshot(
     await conn.query(
       'INSERT INTO workflow_staff (id, name, role, unit, ordinal) VALUES ?',
       [staffValues]
+    )
+  }
+
+  if (db.questionnaire) {
+    await conn.query(
+      'INSERT INTO questionnaire_state (id, doc, updated_at) VALUES (1, ?, ?)',
+      [JSON.stringify(db.questionnaire), new Date()]
     )
   }
 

@@ -31,7 +31,7 @@ export type Person = Base & {
   age: number
   place: string
   photo?: string
-  nationalId?: string
+  nationalId: string
   currentAddress?: string
   school?: string
   schoolClass?: string
@@ -119,10 +119,24 @@ export function status(row: Entry) {
   }
 }
 
+export function normalizeNationalId(value: string) {
+  const text = value.trim()
+  return text.slice(0, -1) + text.slice(-1).toUpperCase()
+}
+
 export type Database = {
   next: number
   rows: Entry[]
   workflow?: import('./workflow').WorkflowState
+  questionnaire?: import('./questionnaire').QuestionnaireState
+}
+
+export function personsByNationalId(db: Database, value: string): Person[] {
+  const nationalId = normalizeNationalId(value)
+  return db.rows.filter(
+    (item): item is Person =>
+      item.kind === 'person' && normalizeNationalId(item.nationalId ?? '') === nationalId
+  )
 }
 export function validate(row: Entry, db: Database, previous?: Entry) {
   if (row.kind === 'person') {
@@ -145,14 +159,21 @@ export function validate(row: Entry, db: Database, previous?: Entry) {
       throw Error('请选择启用中的重点人员')
   }
   switch (row.kind) {
-    case 'person':
+    case 'person': {
       if (!Number.isInteger(row.age) || row.age < 0 || row.age > 17)
         throw Error('年龄应为 0 至 17 的整数')
-      if (row.nationalId && !/^(\d{15}|\d{17}[\dXx])$/.test(row.nationalId))
+      const nationalId = normalizeNationalId(row.nationalId ?? '')
+      if (!nationalId) throw Error('请填写身份证号码')
+      if (!/^(\d{15}|\d{17}[\dX])$/.test(nationalId))
         throw Error('身份证号码格式不正确')
+      const duplicate = personsByNationalId(db, nationalId).find(
+        (item) => item.id !== previous?.id
+      )
+      if (duplicate) throw Error('该身份证号码已关联其他重点人员档案')
       for (const phone of [row.teacherPhone, row.guardianPhone])
         if (phone && !/^[0-9+()\-\s]{6,20}$/.test(phone)) throw Error('联系电话格式不正确')
       break
+    }
     case 'activity':
       if (!Number.isInteger(row.count) || row.count < 1) throw Error('覆盖人次应为正整数')
       break
@@ -167,9 +188,13 @@ export function validate(row: Entry, db: Database, previous?: Entry) {
 export function save(db: Database, input: Entry, now = localTime()) {
   const previous = db.rows.find((r) => r.id === input.id)
   if (input.id && previous?.kind !== input.kind) throw Error('记录已变化，请刷新后再试')
-  validate(input, db, previous)
+  const candidate =
+    input.kind === 'person'
+      ? { ...input, nationalId: normalizeNationalId(input.nationalId ?? '') }
+      : input
+  validate(candidate, db, previous)
   const id = previous?.id || `${prefixes[input.kind]}-${db.next++}`
-  const row = { ...input, id, updatedAt: now }
+  const row = { ...candidate, id, updatedAt: now }
   if (row.kind === 'person') row.active = previous?.kind === 'person' ? previous.active : true
   db.rows = [row, ...db.rows.filter((r) => r.id !== id)]
   return row

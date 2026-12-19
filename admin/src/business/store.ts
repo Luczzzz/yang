@@ -14,6 +14,8 @@ import type {
   Revision
 } from '../api/business'
 import type { Entry, Person } from './model'
+import type { QuestionnaireState } from './questionnaire'
+import { emptyQuestionnaire } from './questionnaire'
 import type {
   Actor,
   AlertView,
@@ -58,6 +60,7 @@ export const useBusiness = defineStore('business', () => {
   const alertsRef = shallowRef<AlertView[]>([])
   const tasksRef = shallowRef<TaskView[]>([])
   const notificationsRef = shallowRef<NotificationView[]>([])
+  const questionnairesRef = shallowRef<QuestionnaireState>(emptyQuestionnaire())
   const revision = ref<number | string>(0)
   const failure = ref(false)
   const loading = ref(false)
@@ -94,6 +97,7 @@ export const useBusiness = defineStore('business', () => {
   const alerts = computed<AlertView[]>(() => alertsRef.value)
   const tasks = computed<TaskView[]>(() => tasksRef.value)
   const notifications = computed<NotificationView[]>(() => notificationsRef.value)
+  const questionnaires = computed<QuestionnaireState>(() => questionnairesRef.value)
 
   function sessionKey() {
     return actorKeyOf(auth.actor)
@@ -119,6 +123,7 @@ export const useBusiness = defineStore('business', () => {
     tasksRef.value = bootstrap.tasks
     notificationsRef.value = bootstrap.notifications
     staffRef.value = bootstrap.staff
+    questionnairesRef.value = bootstrap.questionnaires
     revision.value = bootstrap.revision
     auth.setActor(bootstrap.actor)
     loaded.value = true
@@ -136,6 +141,7 @@ export const useBusiness = defineStore('business', () => {
     alertsRef.value = []
     tasksRef.value = []
     notificationsRef.value = []
+    questionnairesRef.value = emptyQuestionnaire()
     revision.value = 0
     loaded.value = false
     failure.value = false
@@ -362,6 +368,7 @@ export const useBusiness = defineStore('business', () => {
     alerts,
     tasks,
     notifications,
+    questionnaires,
     revision,
     failure,
     loading,

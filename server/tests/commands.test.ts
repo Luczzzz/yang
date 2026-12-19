@@ -42,7 +42,8 @@ test('saveRecord accepts {row}, {input} and save alias; only platform admin may 
     place: '松阳县测试街道',
     unit: '县公安局',
     age: 12,
-    tags: ['防性侵']
+    tags: ['防性侵'],
+    nationalId: '331124201401018888'
   }
   const created = applyCommand(db, admin, config, 'saveRecord', { row }) as Person
   assert.match(created.id, /^RY-/)
@@ -309,6 +310,8 @@ test('business backup round-trips and reset writes a pre-reset backup', async ()
     assert.equal(backup.revision, 9)
     assert.equal(backup.rows.length, db.rows.length)
     assert.equal(backup.workflow.alerts.length, db.workflow!.alerts.length)
+    assert.equal(backup.questionnaire?.versions.length, db.questionnaire!.versions.length)
+    assert.equal(backup.questionnaire?.responses.length, db.questionnaire!.responses.length)
     assert.equal('accounts' in backup, false)
 
     const person = db.rows.find((row): row is Person => row.kind === 'person')!

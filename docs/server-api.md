@@ -56,6 +56,7 @@
 | GET | `/api/auth/me` | 会话 | 当前账号、actor、CSRF 令牌与会话过期时间；未登录 `401` |
 | GET | `/api/business/bootstrap` | 会话 | 业务共享投影，见下 |
 | POST | `/api/business/commands` | 会话 + CSRF | 具名业务命令，见下 |
+| POST | `/api/business/questionnaire-import/preview` | 平台管理员会话 + CSRF | 问卷作答导入预览与逐行校验（不写入） |
 | GET | `/api/screen/overview` | 会话 | 大屏共享指标投影 |
 | GET | `/api/screen/alerts` | 会话 | 大屏共享预警流水投影 |
 | GET | `/api/admin/accounts` | 平台管理员会话 | 测试账号列表（不含密码哈希） |
@@ -75,12 +76,14 @@
   "tasks": [],
   "notifications": [],
   "staff": [],
+  "questionnaires": { "versions": [], "rounds": [], "responses": [], "batches": [] },
   "revision": 12
 }
 ```
 
 - `actor` 来自会话账号，不接受客户端提供身份；`actor.id` 等于人员目录 `staffId`。
-- `data`（重点人员/宣教活动/走访记录）与 `alerts` 仅平台管理员可见；非平台角色返回 `[]`。
+- `data`（重点人员/宣教活动/走访记录）、`alerts` 与 `questionnaires` 仅平台管理员可见；非平台角色返回 `[]` 或问卷四项空数组。
+- `questionnaires` 包含问卷版本 `versions`、轮次 `rounds`、作答记录 `responses`（含已作废）与导入批次 `batches`（含错误行报告）；问卷不作评分、风险判定或自动生成预警。
 - `tasks`、`notifications` 按服务端领域规则做角色/单位/责任人范围过滤；非平台任务的 `alertId`、来源预警、越权历史与跨单位人员字段被隐藏。
 - `staff`：平台管理员看到全部人员目录；其他角色只看到本单位人员与平台管理员。
 - 业务数据未初始化返回 `503 not_initialized`。
@@ -101,7 +104,7 @@
 
 - 服务端在单个 MySQL 事务内 `SELECT … FOR UPDATE` 锁定 revision、重新加载快照、校验角色/范围/领域不变量、写入并 `revision + 1`；失败整体回滚。
 - 操作者、时间、角色、范围均由服务端决定；`now` 类客户端参数会被忽略。
-- 成功返回 `{ ok: true, command, actor, data, alerts, tasks, notifications, staff, revision }`（与 bootstrap 同形，前端可直接应用；`resetDemoData` 额外返回 `backupCreated: true`）。
+- 成功返回 `{ ok: true, command, actor, data, alerts, tasks, notifications, staff, questionnaires, revision }`（与 bootstrap 同形，前端可直接应用；`resetDemoData` 额外返回 `backupCreated: true`）。
 
 #### 命令与固定契约
 
@@ -136,7 +139,27 @@
 | `addFollowUp` | `{ taskId, input: FollowUpInput }` | 已办结任务的经手人员（按领域规则） |
 | `createRelatedTask` | `{ sourceTaskId, input: RelatedTaskInput }`；兼容 `{ taskId, input }` | 平台管理员；仅已办结/已撤销任务 |
 | `runDueReminders` | `{ config: ReminderConfig }` | 平台管理员；按服务器时间生成临期/逾期提醒（无后台定时任务，须显式调用） |
+| `registerQuestionnaireVersion` | `{ input: { name, questions } }` | 平台管理员；登记问卷版本，题目仅支持单选题且题号从 1 连续编号，不覆盖历史版本 |
+| `createQuestionnaireRound` | `{ input: { name, versionId } }` | 平台管理员；以创建时全部启用中的重点人员为应填名单 |
+| `adjustQuestionnaireRoundRoster` | `{ roundId, input: { addPersonIds?, removePersonIds?, reason } }` | 平台管理员；明确调整某轮次应填名单并留痕，只可加入启用中人员 |
+| `importQuestionnaireResponses` | `{ input: { roundId, fileName?, rows: QuestionnaireImportRow[] } }` | 平台管理员；只导入有效行，保留跳过/错误行报告；无有效行时拒绝 |
+| `voidQuestionnaireResponse` | `{ responseId, input: { reason } }` | 平台管理员；填写理由后作废，保留历史且不计完成、不阻止重导 |
 | `resetDemoData`（别名 `reset`、`resetBusiness`） | `{ confirm: true }` | 平台管理员；先写业务备份，再重置业务演示数据；账号与会话保留 |
+
+### `POST /api/business/questionnaire-import/preview`
+
+请求体：
+
+```json
+{ "roundId": "LC-1001", "rows": [{ "rowNumber": 2, "nationalId": "331124201400100000", "filledAt": "2026-10-01 09:00", "answers": { "1": "从不", "2": "偶尔" } }] }
+```
+
+- `rows` 由前端解析 `.xlsx` 后提交；`rowNumber` 为表格行号（缺省按 `index + 2`），`answers` 以题号字符串为键、选项原文为值。
+- 仅平台管理员可调用；不写业务数据、不增加 revision。
+- 返回 `{ roundId, versionId, rows: [{ row, nationalId, filledAt, personId?, personName?, status, message }], summary: { total, importable, skipped, errors } }`，`status` 为 `可导入`、`跳过` 或 `错误`。
+- 校验规则：身份证号去除首尾空格并统一末位 `x/X` 后必须匹配唯一且启用中的重点人员；填写时间须为 `YYYY-MM-DD HH:mm`；每题必答且答案为该版本选项原文、不得包含未定义题目；以“身份证号＋版本＋填写时间”识别重复：完全重复跳过，答案不同为冲突错误，同标识已归入其他轮次为错误。
+- 错误与跳过不阻塞同批有效行；确认导入通过 `importQuestionnaireResponses` 命令执行并由服务端重新校验。
+- 后台将 `.xlsx` 中的题目列 `Q1`～`Q{n}` 与选项原文解析为结构化行；Excel 日期单元格会被规范化为 `YYYY-MM-DD HH:mm` 后再提交。
 
 领域权限与不变量判定的错误映射：权限/范围错误 `403`，不存在的实体 `404`，其余领域校验错误 `400`，未知命令 `400 unknown_command`。
 
@@ -253,15 +276,16 @@
 - 业务记录：重点人员/宣教活动/走访记录的新增、编辑、启停/删除（平台管理员）。
 - 预警工作流：登记、人员核实、身份无法确认、重新打开核实、评估（无需形成任务/形成任务）、补建任务、风险类别/等级更正、合并、撤销合并并逐项分配任务归属、重新评估及任务撤销决定、来源数据更正/撤回及处理决定。
 - 任务工作流：指派、改派、调整归属单位、提交反馈、审核通过/退回、延期申请与决定、撤销申请与决定、直接撤销、追加跟进、创建关联任务、到期/逾期提醒生成。
-- 共享数据：MySQL 事务 + 全局 revision 乐观并发；bootstrap 按角色/范围读投影；大屏概览与预警流水；重置前自动业务备份；业务备份/恢复脚本；账号与会话不随业务重置删除。
+- 问卷数据导入：问卷版本登记（初始版本为 MSSMHS 60 题虚拟演示）、轮次与应填名单、作答表格导入预览与批次导入、重复/冲突/错误行处理、作答作废与重导、重点人员作答历史；仅平台管理员可操作与查看，不评分、不生成预警。
+- 共享数据：MySQL 事务 + 全局 revision 乐观并发；bootstrap 按角色/范围读投影；大屏概览与预警流水；重置前自动业务备份；业务备份/恢复脚本（含问卷状态）；账号与会话不随业务重置删除。
 - 领域规则复用 `admin/src/business/` 的纯逻辑快照（`server/src/domain/`，来源提交 `27c942b`，仅调整导入扩展名，不复制 Vue/store 代码）。
 
 未完成或刻意保留的边界（不伪称已覆盖）：
 
-1. **前端接入不在本次范围**：`admin/` 与 `src/` 由其他工作项修改；本次只固定并实现服务端契约。
+1. **前端接入**：`admin/` 已接入问卷版本、轮次、导入预览/确认与作答查看；大屏 `src/` 不展示问卷数据。`.xlsx` 解析与模板生成在后台浏览器端使用 `xlsx` 完成，服务端只接收结构化行并重新校验。
 2. **大屏无来源指标**：全量未成年人底库、专题细分字段、历史趋势和地图坐标不在业务模型内，大屏 `demoNotice.metrics` 明确列出并继续使用合成演示数据；未把这些指标伪装成共享数据。
 3. **到期提醒没有后台定时调度**：只有平台管理员显式执行 `runDueReminders` 命令；未实现服务端 cron/worker 自动生成提醒。
 4. **持久化为演示规模实现**：每个命令在事务内 `DELETE` 并重写全部业务表（按 ordinal 保持顺序），便于保证一致性；数据量增大后需改为增量持久化。命令串行化依赖 `business_meta` 行锁与全局 revision；适合单机演示，不适合高并发生产写入。
 5. **账号能力有限**：不开放注册；不支持自助改密、找回密码、多因素认证、账号角色/单位在线编辑；账号只能绑定人员目录中已有人员。未暴露 `listAssignableStaff`/`getCapabilities` 独立只读接口（可由 bootstrap 的 scoped `staff` 与任务 `permissions` 推导）。
 6. **运维自动化**：重置前自动备份与手动业务备份脚本已实现；未内置定时全库备份调度，需按 `docs/server-operations.md` 配置 cron/`mysqldump`。未实现远程备份存储或备份保留策略。
-7. **说明**：本地环境未安装 MySQL，本次验证为 TypeScript 类型检查 + 19 个后端单元测试（密码/CSRF/Cookie/代理头/命令契约/权限投影/大屏投影/备份恢复）；尚未在真实 MySQL 上跑集成测试，部署首次迁移/bootstrap 后需按运维文档验证。
+7. **说明**：本地环境未安装 MySQL，验证为 TypeScript 类型检查 + 后端与后台领域单元测试（认证/权限投影/命令契约/问卷导入校验/备份恢复/题本与作答表解析）；尚未在真实 MySQL 上跑集成测试，部署执行 `002_questionnaire.sql` 迁移后需按运维文档验证。重点人员身份证号现为必填且全局唯一，应用层校验保证；迁移 `002_questionnaire.sql` 会为历史缺失或重复身份证号的演示人员补入唯一合成身份证号，确保严格校验不影响已有演示数据继续写入。

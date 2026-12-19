@@ -2,6 +2,7 @@ import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Config } from '../config.ts'
 import type { Database } from '../domain/model.ts'
+import type { QuestionnaireState } from '../domain/questionnaire.ts'
 import { validateDatabase } from './repository.ts'
 
 export const BUSINESS_BACKUP_FORMAT = 'yangguang-mumiao-business-backup-v1'
@@ -13,6 +14,7 @@ export type BusinessBackup = {
   next: number
   rows: Database['rows']
   workflow: NonNullable<Database['workflow']>
+  questionnaire?: QuestionnaireState
 }
 
 export function businessBackupPayload(db: Database, revision: number): BusinessBackup {
@@ -22,7 +24,8 @@ export function businessBackupPayload(db: Database, revision: number): BusinessB
     revision,
     next: db.next,
     rows: db.rows,
-    workflow: db.workflow ?? { alerts: [], tasks: [], notifications: [], staff: [] }
+    workflow: db.workflow ?? { alerts: [], tasks: [], notifications: [], staff: [] },
+    ...(db.questionnaire ? { questionnaire: db.questionnaire } : {})
   }
 }
 
@@ -77,7 +80,8 @@ export async function readBusinessBackup(path: string): Promise<BusinessBackup> 
       tasks: workflow.tasks,
       notifications: workflow.notifications,
       staff: workflow.staff
-    }
+    },
+    ...(backup.questionnaire ? { questionnaire: backup.questionnaire } : {})
   }
   validateDatabase(db)
   return {
@@ -86,6 +90,7 @@ export async function readBusinessBackup(path: string): Promise<BusinessBackup> 
     revision: typeof backup.revision === 'number' ? backup.revision : 0,
     next: db.next,
     rows: db.rows,
-    workflow: db.workflow!
+    workflow: db.workflow!,
+    ...(db.questionnaire ? { questionnaire: db.questionnaire } : {})
   }
 }

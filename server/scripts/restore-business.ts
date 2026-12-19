@@ -29,7 +29,8 @@ async function main() {
           tasks: backup.workflow.tasks,
           notifications: backup.workflow.notifications,
           staff: backup.workflow.staff
-        }
+        },
+        ...(backup.questionnaire ? { questionnaire: backup.questionnaire } : {})
       }
       await persistSnapshot(conn, db, { revision: nextRevision, initialized: true })
       return nextRevision

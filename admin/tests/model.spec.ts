@@ -233,7 +233,7 @@ test('people support multiple focus tags and optional detailed profile fields', 
     ...subject,
     tags: ['防自杀', '防犯罪', '防性侵', '其他'],
     photo: 'data:image/jpeg;base64,AAAA',
-    nationalId: '331124201401010018',
+    nationalId: ' 33112420140101001x ',
     currentAddress: '松阳县西屏街道朝阳路 1 号',
     school: '松阳县第一中学',
     schoolClass: '八年级 2 班',
@@ -241,7 +241,7 @@ test('people support multiple focus tags and optional detailed profile fields', 
     guardianPhone: '13800001111'
   })
   assert.deepEqual(saved.kind === 'person' && saved.tags, ['防自杀', '防犯罪', '防性侵', '其他'])
-  assert.equal(saved.kind === 'person' && saved.nationalId, '331124201401010018')
+  assert.equal(saved.kind === 'person' && saved.nationalId, '33112420140101001X')
   assert.equal(saved.kind === 'person' && saved.schoolClass, '八年级 2 班')
   assert.throws(() => save(db, { ...subject, tags: [] }), /至少选择一个关注标签/)
   assert.throws(() => save(db, { ...subject, tags: ['未知'] as any }), /至少选择一个关注标签/)
@@ -250,14 +250,38 @@ test('people support multiple focus tags and optional detailed profile fields', 
   const cleared = save(db, {
     ...subject,
     photo: '',
-    nationalId: '',
     currentAddress: '',
     school: '',
     schoolClass: '',
     teacherPhone: '',
     guardianPhone: ''
   })
-  assert.equal(cleared.kind === 'person' && cleared.nationalId, '')
+  assert.equal(cleared.kind === 'person' && cleared.nationalId, subject.nationalId)
+})
+
+test('identity number is required and unique across all key person records', () => {
+  const db = seed()
+  const subject = person(db)
+  const others = db.rows.filter(
+    (row): row is Person => row.kind === 'person' && row.id !== subject.id
+  )
+  assert.throws(() => save(db, { ...subject, nationalId: '' }), /请填写身份证号码/)
+  assert.throws(() => save(db, { ...subject, nationalId: '   ' }), /请填写身份证号码/)
+  assert.throws(
+    () => save(db, { ...subject, nationalId: others[0].nationalId.toLowerCase() }),
+    /该身份证号码已关联其他重点人员档案/
+  )
+  const inactive = others[1]
+  toggleOrDelete(db, inactive.id)
+  assert.throws(
+    () => save(db, { ...subject, nationalId: inactive.nationalId }),
+    /该身份证号码已关联其他重点人员档案/
+  )
+  // 同一档案保存自身身份证号不视为重复
+  assert.equal(
+    (save(db, { ...subject, nationalId: subject.nationalId }) as Person).nationalId,
+    subject.nationalId
+  )
 })
 
 test('repository ignores legacy v2 demo data and initializes fresh v3 seed', () => {
