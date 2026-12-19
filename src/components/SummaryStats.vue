@@ -2,7 +2,12 @@
 import { computed } from 'vue'
 import Metric from './Metric.vue'
 import { DIMS } from '../data/alerts.js'
-import { metricSource } from '../data/liveMetrics.js'
+import {
+  metricSource,
+  summarizeSources,
+  summarizeSourceItems,
+  SOURCE_LABELS,
+} from '../data/liveMetrics.js'
 
 const dim = defineModel({ type: String, required: true })
 const scopes = [
@@ -178,50 +183,76 @@ const groupsByDim = {
     },
   ],
 }
-/* 给每个分组与指标标注数据来源：shared（共享 API）或 demo（静态演示数据） */
+/* 给每个分组与指标标注数据来源：自动业务（共享）/ 人工维护 / 静态演示 */
+const SOURCE_ITEM_TITLE = {
+  shared: '共享数据：来自后台实体统计',
+  manual: '人工维护：来自基础数据维护值，暂无明细',
+  demo: '演示数据：后台没有对应实体或口径',
+}
+const SOURCE_GROUP_TITLE = {
+  shared: '该组指标来自共享演示环境的后台实体统计',
+  manual: '该组指标来自基础数据的人工维护值，暂无明细',
+  demo: '该组指标为合成演示数据，后台没有对应实体或口径',
+}
 const groups = computed(() =>
   (groupsByDim[dim.value] ?? groupsByDim.all).map((group) => {
-    const items = group.items.map((item) => ({
-      ...item,
-      /* 预警/处置对数在后台没有对应口径，一律按演示数据展示 */
-      source: item.pairs ? 'demo' : metricSource(item.path),
-    }))
-    const sharedItems = items.filter((item) => item.source === 'shared')
-    return {
-      ...group,
-      items,
-      sharedCount: sharedItems.length,
-      demoCount: items.length - sharedItems.length,
-      source: sharedItems.length === 0 ? 'demo' : sharedItems.length === items.length ? 'shared' : 'mixed',
-    }
+    const items = group.items.map((item) => {
+      const paths = item.pairs ? item.pairs.map((p) => p.path) : [item.path]
+      const sources = paths.map((path) => metricSource(path))
+      const summary = summarizeSources(sources)
+      const pairSources = item.pairs
+        ? item.pairs.map((p, i) => ({ ...p, source: sources[i] }))
+        : null
+      return { ...item, source: summary.source, sources, summary, pairSources }
+    })
+    const summary = summarizeSourceItems(items.map((item) => item.source))
+    return { ...group, items, summary, source: summary.source }
   }),
 )
-const sourceLabel = (group) =>
-  group.source === 'shared'
-    ? '共享数据'
-    : group.source === 'mixed'
-      ? `共享 ${group.sharedCount} · 演示 ${group.demoCount}`
-      : '演示数据'
-const sourceTitle = (group) =>
-  group.source === 'shared'
-    ? '该组指标来自共享演示环境的后台实体统计'
-    : group.source === 'mixed'
-      ? `共享数据：${group.items
-          .filter((item) => item.source === 'shared')
-          .map((item) => item.label)
-          .join('、')}；演示数据：${group.items
-          .filter((item) => item.source === 'demo')
-          .map((item) => item.label)
-          .join('、')}`
-      : '该组指标为合成演示数据，后台没有对应实体或口径'
-const chipClass = (group, item) =>
-  group.source === 'mixed' ? { pair: item.pairs, shared: item.source === 'shared', demo: item.source === 'demo' } : { pair: item.pairs }
-const chipTitle = (group, item) =>
-  group.source !== 'mixed'
-    ? undefined
-    : item.source === 'shared'
-      ? '共享数据：来自后台实体统计'
-      : '演示数据：后台没有对应实体或口径'
+const sourceLabel = (group) => group.summary.label
+const sourceTitle = (group) => {
+  if (group.source !== 'mixed') return SOURCE_GROUP_TITLE[group.source]
+  const parts = ['shared', 'manual', 'demo']
+    .map((source) => {
+      const labels = group.items.filter((item) => item.source === source).map((item) => item.label)
+      return labels.length ? `${SOURCE_LABELS[source]}：${labels.join('、')}` : ''
+    })
+    .filter(Boolean)
+  const mixed = group.items
+    .filter((item) => item.source === 'mixed')
+    .map((item) =>
+      item.pairSources
+        ? `${item.label}（${item.pairSources
+            .map((part) => `${part.label}：${SOURCE_LABELS[part.source]}`)
+            .join('、')}）`
+        : item.label,
+    )
+  if (mixed.length) parts.push(`来源混合：${mixed.join('、')}`)
+  return parts.join('；')
+}
+const chipClass = (group, item) => {
+  if (item.source === 'mixed') return { pair: item.pairs, mixed: true }
+  if (group.source === 'mixed')
+    return {
+      pair: item.pairs,
+      shared: item.source === 'shared',
+      manual: item.source === 'manual',
+      demo: item.source === 'demo',
+    }
+  return { pair: item.pairs }
+}
+const chipTitle = (group, item) => {
+  if (item.pairSources) {
+    const first = item.pairSources[0]?.source
+    if (item.pairSources.some((part) => part.source !== first)) {
+      return item.pairSources
+        .map((part) => `${part.label}：${SOURCE_LABELS[part.source]}`)
+        .join('；')
+    }
+  }
+  if (group.source !== 'mixed') return undefined
+  return SOURCE_ITEM_TITLE[item.source] ?? '同一单元格内两项数值的数据来源不同'
+}
 const colsFor = (group) => {
   if (group.items.some((item) => item.pairs)) return 1
   const n = group.items.length

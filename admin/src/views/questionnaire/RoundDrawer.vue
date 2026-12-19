@@ -103,7 +103,7 @@
         </div>
         <div class="actions">
           <ElButton @click="openAdjust">调整应填名单</ElButton>
-          <ElButton type="primary" :icon="Upload" @click="emit('import')">导入作答</ElButton>
+          <ElButton type="primary" :icon="Upload" @click="emit('import')">导入问卷结果</ElButton>
         </div>
       </div>
 
@@ -118,7 +118,7 @@
           <span>待导入</span><b class="muted">{{ progress.pending }}</b>
         </div>
       </div>
-      <p class="hint">待导入仅表示本轮次尚无有效作答记录，不代表未填写；完成情况按人员计一次。</p>
+      <p class="hint">待导入仅表示本轮次尚无有效问卷结果，不代表未填写；完成情况按人员计一次。</p>
 
       <section class="block">
         <div class="block-head">
@@ -139,16 +139,16 @@
               }}</ElTag>
             </template>
           </ElTableColumn>
-          <ElTableColumn prop="validCount" label="有效作答" width="96" />
+          <ElTableColumn prop="validCount" label="有效结果" width="96" />
         </ElTable>
       </section>
 
       <section class="block">
         <div class="block-head">
-          <h2>作答记录</h2>
+          <h2>问卷结果</h2>
           <span>共 {{ responses.length }} 份（含已作废）</span>
         </div>
-        <ElTable :data="responses" row-key="id" max-height="280" size="small" empty-text="暂无已导入的作答记录">
+        <ElTable :data="responses" row-key="id" max-height="280" size="small" empty-text="暂无已导入的问卷结果">
           <ElTableColumn label="重点人员" min-width="130">
             <template #default="{ row }">{{ personName(row.personId) }}</template>
           </ElTableColumn>
@@ -172,10 +172,10 @@
 
       <section class="block">
         <div class="block-head">
-          <h2>导入批次</h2>
+          <h2>结果导入批次</h2>
           <span>共 {{ batches.length }} 批</span>
         </div>
-        <ElTable :data="batches" row-key="id" size="small" empty-text="暂无导入批次">
+        <ElTable :data="batches" row-key="id" size="small" empty-text="暂无结果导入批次">
           <ElTableColumn type="expand">
             <template #default="{ row }">
               <p v-if="row.errors.length === 0" class="no-errors">本批没有错误行。</p>

@@ -67,10 +67,26 @@ const sections: BusinessSection[] = [
   {
     name: 'questionnaire',
     path: '/questionnaires',
-    title: '问卷测评',
+    title: '问卷管理',
     icon: 'Notebook',
     roles: ['platform_admin'],
     component: () => import('@/views/questionnaire/index.vue')
+  },
+  {
+    name: 'data-maintenance',
+    path: '/data-maintenance',
+    title: '基础数据管理',
+    icon: 'DataBoard',
+    roles: ['platform_admin'],
+    component: () => import('@/views/data-maintenance/index.vue')
+  },
+  {
+    name: 'imports',
+    path: '/imports',
+    title: '导入中心',
+    icon: 'UploadFilled',
+    roles: ['platform_admin'],
+    component: () => import('@/views/imports/index.vue')
   },
   {
     name: 'accounts',

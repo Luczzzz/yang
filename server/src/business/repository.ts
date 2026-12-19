@@ -1,3 +1,5 @@
+import { automaticScreenKeys, previewScreenRows } from '../../../shared/screen-data.ts'
+import type { ScreenDataState } from '../../../shared/screen-data.ts'
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise'
 import type { DbConnection, DbPool } from '../db/pool.ts'
 import type { Database, Entry, Person, Activity, Visit } from '../domain/model.ts'
@@ -221,7 +223,10 @@ export async function loadSnapshot(
   const questionnaire = questionnaireRows[0]
     ? parseJson<QuestionnaireState>(questionnaireRows[0].doc, '问卷')
     : undefined
+  const [screenRows] = await conn.query<DocPacket[]>('SELECT doc FROM screen_data_state WHERE id = 1')
+  const screenData = screenRows[0] ? parseJson<ScreenDataState>(screenRows[0].doc, '大屏基础') : undefined
   const db: Database = {
+    ...(screenData ? { screenData } : {}),
     next: meta.nextSeq,
     rows: orderedRows.map((item) => item.row),
     workflow,
@@ -243,6 +248,14 @@ export function validateDatabase(db: Database) {
   }
   validateWorkflow(db)
   validateQuestionnaire(db)
+  if (db.screenData) {
+    const state = db.screenData
+    if (!state.values || typeof state.values !== 'object' || Array.isArray(state.values) || !Array.isArray(state.batches) || typeof state.updatedAt !== 'string') throw new Error('基础数据格式错误')
+    const rows = Object.entries(state.values).map(([key, value]) => ({ key, value }))
+    // Ignore retired manual keys after a metric acquires an automatic source.
+    const editableRows = rows.filter(row => !(automaticScreenKeys as readonly string[]).includes(row.key))
+    if (editableRows.length && previewScreenRows(editableRows).summary.errors) throw new Error('基础数据数值无效')
+  }
 }
 
 type MetaWriteOptions = {
@@ -265,6 +278,7 @@ export async function persistSnapshot(
   await conn.query('DELETE FROM workflow_notifications')
   await conn.query('DELETE FROM workflow_staff')
   await conn.query('DELETE FROM questionnaire_state')
+  await conn.query('DELETE FROM screen_data_state')
 
   const personValues: unknown[][] = []
   const activityValues: unknown[][] = []
@@ -425,6 +439,10 @@ export async function persistSnapshot(
       'INSERT INTO questionnaire_state (id, doc, updated_at) VALUES (1, ?, ?)',
       [JSON.stringify(db.questionnaire), new Date()]
     )
+  }
+
+  if (db.screenData) {
+    await conn.query('INSERT INTO screen_data_state (id, doc, updated_at) VALUES (1, ?, ?)', [JSON.stringify(db.screenData), new Date()])
   }
 
   const initialized = options.initialized === false ? 0 : 1

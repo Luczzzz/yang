@@ -30,6 +30,7 @@ async function main() {
           notifications: backup.workflow.notifications,
           staff: backup.workflow.staff
         },
+        ...(backup.screenData ? { screenData: backup.screenData } : {}),
         ...(backup.questionnaire ? { questionnaire: backup.questionnaire } : {})
       }
       await persistSnapshot(conn, db, { revision: nextRevision, initialized: true })

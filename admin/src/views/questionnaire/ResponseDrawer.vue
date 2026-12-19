@@ -37,8 +37,8 @@
     let reason = ''
     try {
       const result = await ElMessageBox.prompt(
-        '作废后保留历史记录，不计入有效作答，也不阻止修正后重新导入。请填写作废理由。',
-        '作废问卷作答',
+        '作废后保留历史记录，不计入有效问卷结果，也不阻止修正后重新导入。请填写作废理由。',
+        '作废问卷结果',
         {
           confirmButtonText: '确认作废',
           cancelButtonText: '取消',
@@ -58,7 +58,7 @@
         responseId: props.responseId,
         input: { reason }
       })
-      if (ok) ElMessage.success('作答记录已作废')
+      if (ok) ElMessage.success('问卷结果已作废')
     } finally {
       voiding.value = false
     }
@@ -67,7 +67,7 @@
 <template>
   <ElDrawer
     v-model="visible"
-    title="问卷作答详情"
+    title="问卷结果详情"
     size="min(100%, 560px)"
     append-to-body
     @closed="emit('close')"
@@ -113,7 +113,7 @@
 
       <ElAlert
         v-if="response.voided"
-        title="该作答已作废，不计入轮次完成情况。"
+        title="该问卷结果已作废，不计入轮次完成情况。"
         type="info"
         :closable="false"
       />
@@ -123,7 +123,7 @@
           <tr>
             <th scope="col">题号</th>
             <th scope="col">题目</th>
-            <th scope="col">作答</th>
+            <th scope="col">答案</th>
           </tr>
         </thead>
         <tbody>
@@ -135,7 +135,7 @@
         </tbody>
       </table>
     </div>
-    <ElAlert v-else title="未找到该问卷作答记录。" type="warning" :closable="false" />
+    <ElAlert v-else title="未找到该问卷结果。" type="warning" :closable="false" />
     <template #footer>
       <ElButton @click="visible = false">关闭</ElButton>
       <ElButton
@@ -143,7 +143,7 @@
         type="danger"
         :loading="voiding"
         @click="voidResponse()"
-        >作废作答</ElButton
+        >作废问卷结果</ElButton
       >
     </template>
   </ElDrawer>

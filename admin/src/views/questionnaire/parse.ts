@@ -34,9 +34,16 @@ export function normalizeFilledAtCell(value: unknown) {
   )}:${match[5]}`
 }
 
-export async function readWorkbookRows(file: File, preferredSheet?: string): Promise<unknown[][]> {
+export async function readWorkbookRows(
+  file: File,
+  preferredSheet?: string,
+  options: { requireSheet?: boolean } = {}
+): Promise<unknown[][]> {
   const buffer = await file.arrayBuffer()
   const workbook = XLSX.read(buffer, { type: 'array', cellDates: true })
+  if (preferredSheet && options.requireSheet && !workbook.SheetNames.includes(preferredSheet)) {
+    throw new Error(`表格缺少工作表“${preferredSheet}”`)
+  }
   const sheetName =
     preferredSheet && workbook.SheetNames.includes(preferredSheet)
       ? preferredSheet
@@ -61,6 +68,7 @@ export function parseQuestionBankRows(rows: unknown[][]): QuestionBankParse {
     const cells = (row ?? []).map(cellText)
     return (
       cells.includes('题号') &&
+      cells.includes('类型') &&
       cells.includes('标题') &&
       cells.some((cell) => /^选项\d+$/.test(cell))
     )
@@ -81,11 +89,22 @@ export function parseQuestionBankRows(rows: unknown[][]): QuestionBankParse {
     const row = rows[index] ?? []
     if (row.every((value) => !cellText(value))) continue
     const numberText = cellText(row[numberCol])
-    if (!/^\d+$/.test(numberText)) continue
-    const number = Number(numberText)
     const typeText = cellText(row[typeCol])
     const title = cellText(row[titleCol]).replace(/\s+/g, ' ')
     const options = optionCols.map((col) => cellText(row[col])).filter(Boolean)
+    if (!/^\d+$/.test(numberText)) {
+      // 题本中的分节说明行由“题干”占位且题目文本落在标题列；它不是数据题目。
+      const sectionHeading = (typeText === '题干' || numberText === '题干') && options.length === 0
+      if (!sectionHeading && (typeText || title || options.length > 0)) {
+        issues.push(`第 ${index + 1} 行：题号应为正整数`)
+      }
+      continue
+    }
+    if (Number(numberText) < 1) {
+      issues.push(`第 ${index + 1} 行：题号应为正整数`)
+      continue
+    }
+    const number = Number(numberText)
     const rowIssues: string[] = []
     if (typeText !== '单' && typeText !== '单选')
       rowIssues.push(`第 ${index + 1} 行：仅支持单选题（类型“单”）`)
@@ -123,7 +142,7 @@ export function parseResponseRows(
     return cells.includes('身份证号') && cells.includes('填写时间')
   })
   if (headerRowIndex < 0) {
-    throw new Error('作答表缺少表头：需包含“身份证号”“填写时间”及题目列')
+    throw new Error('结果表缺少表头：需包含“身份证号”“填写时间”及题目列')
   }
   const headers = rows[headerRowIndex].map(cellText)
   const idCol = headers.indexOf('身份证号')
@@ -131,7 +150,7 @@ export function parseResponseRows(
   const questionCols = version.questions.map((question) => {
     const keys = [`Q${question.number}`, `第${question.number}题`]
     const col = headers.findIndex((header) => keys.includes(header))
-    if (col < 0) throw new Error(`作答表缺少题目列：${keys[0]}`)
+    if (col < 0) throw new Error(`结果表缺少题目列：${keys[0]}`)
     return { question, col }
   })
   const parsed: QuestionnaireImportRow[] = []
@@ -166,9 +185,9 @@ export function buildResponseTemplateWorkbook(version: QuestionnaireVersion) {
   const guideRows: unknown[][] = [
     ['填写说明'],
     [`问卷：${version.name}（第 ${version.version} 版）`],
-    ['1. 每行填写一名重点人员的一次完整作答；身份证号必须匹配启用中的重点人员档案。'],
+    ['1. 每行填写一名重点人员的一份问卷结果（逐题答案）；身份证号必须匹配启用中的重点人员档案。'],
     ['2. 填写时间格式：YYYY-MM-DD HH:mm；答案请填写选项原文，不要填写选项序号。'],
-    ['3. 每题必须作答且只能选择一个选项；身份证号列请保持文本格式。'],
+    ['3. 每题须填写一个选项原文；身份证号列请保持文本格式。'],
     [],
     ['题号', '题干', '选项'],
     ...version.questions.map((question) => [
@@ -180,12 +199,12 @@ export function buildResponseTemplateWorkbook(version: QuestionnaireVersion) {
   const guideSheet = XLSX.utils.aoa_to_sheet(guideRows)
   guideSheet['!cols'] = [{ wch: 8 }, { wch: 70 }, { wch: 40 }]
   const workbook = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(workbook, answerSheet, '作答表')
+  XLSX.utils.book_append_sheet(workbook, answerSheet, '结果表')
   XLSX.utils.book_append_sheet(workbook, guideSheet, '说明')
   return workbook
 }
 
 export function downloadResponseTemplate(version: QuestionnaireVersion) {
   const workbook = buildResponseTemplateWorkbook(version)
-  XLSX.writeFile(workbook, `${version.name}-第${version.version}版-作答导入模板.xlsx`)
+  XLSX.writeFile(workbook, `${version.name}-第${version.version}版-问卷结果模板.xlsx`)
 }

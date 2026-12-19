@@ -221,10 +221,10 @@
     </section>
     <section class="record-card">
       <div class="section-head">
-        <h2>问卷作答记录</h2>
+        <h2>问卷结果</h2>
         <span>共 {{ responses.length }} 份</span>
       </div>
-      <ElTable :data="responses" row-key="id" empty-text="暂无问卷作答记录">
+      <ElTable :data="responses" row-key="id" empty-text="暂无问卷结果">
         <ElTableColumn label="所属轮次" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ questionnaireRoundName(store.questionnaires, row.roundId) }}</template>
         </ElTableColumn>

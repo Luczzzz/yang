@@ -77,18 +77,42 @@ export function createMap(host, openAlert) {
   })
   const layer = L.layerGroup().addTo(lm)
   const markers = new Map()
-  function render(dim, alerts, newId) {
+  const MARKER_HTML = '<i class="mkbox"><i class="rk"></i><i class="rk d2"></i><i class="dot"></i></i>'
+  function renderManual(dim, points) {
+    if (points.length === 0) return
+    for (const point of points) {
+      if (dim !== 'all' && point.category !== dim) continue
+      const tip = L.DomUtil.create('div')
+      tip.textContent = `${point.label} · 人工维护`
+      L.marker([point.lat, point.lng], {
+        icon: L.divIcon({
+          className: `mk-ic ${point.category} manual`,
+          html: MARKER_HTML,
+          iconSize: [0, 0],
+        }),
+        keyboard: false,
+        riseOnHover: true,
+      })
+        .bindTooltip(tip, { direction: 'top', offset: [0, -6], className: 'mk-tip' })
+        .addTo(layer)
+    }
+  }
+  function render(dim, alerts, newId, manualPoints) {
     const color = dimCfg(dim).color
     region.setStyle({ color, fillColor: color, fillOpacity: dim === 'all' ? 0.07 : 0.1 })
     glow.setStyle({ color })
     layer.clearLayers()
     markers.clear()
+    if (manualPoints) {
+      renderManual(dim, manualPoints)
+      return
+    }
     for (const alert of alerts.slice(0, dim === 'all' ? 16 : 12)) {
       const isNew = alert.uid === newId
       const marker = L.marker(alert.ll, {
         icon: L.divIcon({
           className: `mk-ic ${alert.type.cat}${isNew ? ' new' : ''}`,
-          html: '<i class="mkbox"><i class="rk"></i><i class="rk d2"></i><i class="dot"></i></i>',
+          html: MARKER_HTML,
           iconSize: [0, 0],
         }),
         keyboard: false,

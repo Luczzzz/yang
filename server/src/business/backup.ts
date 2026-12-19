@@ -15,6 +15,7 @@ export type BusinessBackup = {
   rows: Database['rows']
   workflow: NonNullable<Database['workflow']>
   questionnaire?: QuestionnaireState
+  screenData?: Database['screenData']
 }
 
 export function businessBackupPayload(db: Database, revision: number): BusinessBackup {
@@ -25,6 +26,7 @@ export function businessBackupPayload(db: Database, revision: number): BusinessB
     next: db.next,
     rows: db.rows,
     workflow: db.workflow ?? { alerts: [], tasks: [], notifications: [], staff: [] },
+    ...(db.screenData ? { screenData: db.screenData } : {}),
     ...(db.questionnaire ? { questionnaire: db.questionnaire } : {})
   }
 }
@@ -81,6 +83,7 @@ export async function readBusinessBackup(path: string): Promise<BusinessBackup> 
       notifications: workflow.notifications,
       staff: workflow.staff
     },
+    ...(backup.screenData ? { screenData: backup.screenData } : {}),
     ...(backup.questionnaire ? { questionnaire: backup.questionnaire } : {})
   }
   validateDatabase(db)
@@ -91,6 +94,7 @@ export async function readBusinessBackup(path: string): Promise<BusinessBackup> 
     next: db.next,
     rows: db.rows,
     workflow: db.workflow!,
+    ...(db.screenData ? { screenData: db.screenData } : {}),
     ...(db.questionnaire ? { questionnaire: db.questionnaire } : {})
   }
 }

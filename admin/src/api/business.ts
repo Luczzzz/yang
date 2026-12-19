@@ -1,5 +1,10 @@
 import axios from 'axios'
 import type { Entry } from '../business/model'
+import { emptyScreenData } from '../business/screen-data'
+import type {
+  ScreenDataState,
+  ScreenImportBatch
+} from '../business/screen-data'
 import type {
   QuestionnaireImportPreview,
   QuestionnaireImportRow,
@@ -47,6 +52,7 @@ export type BusinessBootstrap = {
   notifications: NotificationView[]
   staff: StaffMember[]
   questionnaires: QuestionnaireState
+  screenData: ScreenDataState
   revision: Revision
 }
 
@@ -83,7 +89,7 @@ export type BusinessCommandMap = {
   saveRecord: { input: Entry }
   toggleOrDelete: { id: string }
   registerQuestionnaireVersion: {
-    input: { name: string; questions: QuestionnaireQuestion[] }
+    input: { name: string; questions: QuestionnaireQuestion[]; fileName?: string }
   }
   createQuestionnaireRound: { input: { name: string; versionId: string } }
   adjustQuestionnaireRoundRoster: {
@@ -94,6 +100,12 @@ export type BusinessCommandMap = {
     input: { roundId: string; fileName?: string; rows: QuestionnaireImportRow[] }
   }
   voidQuestionnaireResponse: { responseId: string; input: { reason: string } }
+  saveScreenData: {
+    input: { rows: { key: string; value: number }[] }
+  }
+  importScreenData: {
+    input: { rows: { key: string; value: number }[]; fileName: string }
+  }
   resetDemoData: { confirm: true }
 }
 
@@ -326,8 +338,70 @@ export function normalizeBootstrap(raw: unknown): BusinessBootstrap {
       : [],
     staff: Array.isArray(record.staff) ? (record.staff as StaffMember[]) : [],
     questionnaires: normalizeQuestionnaireState(record.questionnaires),
+    screenData:
+      actor.role === 'platform_admin'
+        ? normalizeScreenDataState(record.screenData)
+        : emptyScreenData(),
     revision: typeof revision === 'number' || typeof revision === 'string' ? revision : 0
   }
+}
+
+function normalizeActorRef(value: unknown): { id: string; name: string } | null {
+  if (!value || typeof value !== 'object') return null
+  const record = value as Record<string, unknown>
+  if (typeof record.id !== 'string' || typeof record.name !== 'string') return null
+  if (!record.id.trim() || !record.name.trim()) return null
+  return { id: record.id, name: record.name }
+}
+
+function normalizeScreenBatch(value: unknown): ScreenImportBatch | null {
+  if (!value || typeof value !== 'object') return null
+  const record = value as Record<string, unknown>
+  if (typeof record.id !== 'string' || !record.id.trim()) return null
+  if (record.type !== '基础数据' && record.type !== '问卷模板') return null
+  if (typeof record.fileName !== 'string') return null
+  if (typeof record.importedAt !== 'string') return null
+  const importedBy = normalizeActorRef(record.importedBy)
+  if (!importedBy) return null
+  const numeric = ['totalRows', 'importedCount', 'skippedCount', 'errorCount'] as const
+  for (const key of numeric) {
+    if (typeof record[key] !== 'number' || !Number.isFinite(record[key] as number)) return null
+  }
+  const batch: ScreenImportBatch = {
+    id: record.id,
+    type: record.type,
+    fileName: record.fileName,
+    importedAt: record.importedAt,
+    importedBy,
+    totalRows: record.totalRows as number,
+    importedCount: record.importedCount as number,
+    skippedCount: record.skippedCount as number,
+    errorCount: record.errorCount as number
+  }
+  if (typeof record.versionId === 'string' && record.versionId.trim()) {
+    batch.versionId = record.versionId
+  }
+  return batch
+}
+
+export function normalizeScreenDataState(raw: unknown): ScreenDataState {
+  const empty = emptyScreenData()
+  if (!raw || typeof raw !== 'object') return empty
+  const record = raw as Record<string, unknown>
+  const values: Record<string, number> = {}
+  if (record.values && typeof record.values === 'object' && !Array.isArray(record.values)) {
+    for (const [key, value] of Object.entries(record.values as Record<string, unknown>)) {
+      if (typeof value === 'number' && Number.isFinite(value)) values[key] = value
+    }
+  }
+  const updatedAt = typeof record.updatedAt === 'string' ? record.updatedAt : ''
+  const updatedBy = normalizeActorRef(record.updatedBy)
+  const batches = Array.isArray(record.batches)
+    ? record.batches
+        .map((batch) => normalizeScreenBatch(batch))
+        .filter((batch): batch is ScreenImportBatch => batch !== null)
+    : []
+  return { values, updatedAt, updatedBy, batches }
 }
 
 function normalizeQuestionnaireState(raw: unknown): QuestionnaireState {

@@ -174,6 +174,9 @@ export function buildScreenOverview(db: Database, nowMs = Date.now()) {
     // 大屏通用投影：字段名与 src/api/screen.js 规范化后的结构一致
     demo: true,
     demoNotice,
+    manualData: db.screenData
+      ? { values: db.screenData.values, updatedAt: db.screenData.updatedAt }
+      : null,
     people: {
       total: activePersons.length,
       active: activePersons.length,

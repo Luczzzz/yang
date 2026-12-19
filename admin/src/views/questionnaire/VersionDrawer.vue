@@ -36,7 +36,7 @@
     if (!name.value.trim()) name.value = file.name.replace(/\.xlsx$/i, '').trim()
     parsing.value = true
     try {
-      const rows = await readWorkbookRows(file, '题本')
+      const rows = await readWorkbookRows(file, '题本', { requireSheet: true })
       const parsed = parseQuestionBankRows(rows)
       questions.value = parsed.questions
       issues.value = parsed.issues
@@ -56,6 +56,7 @@
   const canSubmit = computed(
     () =>
       Boolean(name.value.trim()) &&
+      Boolean(fileName.value.trim()) &&
       questions.value.length > 0 &&
       issues.value.length === 0 &&
       !parseError.value &&
@@ -70,6 +71,7 @@
       const ok = await store.runCommand('registerQuestionnaireVersion', {
         input: {
           name: name.value.trim(),
+          fileName: fileName.value.trim(),
           questions: questions.value.map((question) => ({
             ...question,
             options: [...question.options]
@@ -89,14 +91,14 @@
 <template>
   <ElDrawer
     v-model="visible"
-    :title="isRegister ? '登记问卷版本' : '问卷版本详情'"
+    :title="isRegister ? '上传问卷模板' : '问卷版本详情'"
     size="min(100%, 620px)"
     append-to-body
     @closed="emit('close')"
   >
     <div v-if="isRegister" class="version-form">
       <p class="notice">
-        题本使用工作表“题本”，表头包含题号、类型（单）、标题、选项1…。题目或选项变化时请登记新版本，不会覆盖历史版本。
+        问卷模板使用工作表“题本”，表头包含题号、类型（单）、标题、选项1…。上传后先预览题目，确认登记为新版本，不覆盖历史版本。
       </p>
       <ElForm label-position="top" @submit.prevent="submit()">
         <ElFormItem label="问卷名称" required>
@@ -106,7 +108,7 @@
             placeholder="例如：中国中学生心理健康量表（MSSMHS）"
           />
         </ElFormItem>
-        <ElFormItem label="题本文件" required>
+        <ElFormItem label="问卷模板文件" required>
           <input
             ref="fileInput"
             type="file"
@@ -116,7 +118,7 @@
           />
           <div class="file-pick">
             <ElButton :icon="Upload" :loading="parsing" @click="fileInput?.click()"
-              >选择题本表格</ElButton
+              >选择问卷模板表格</ElButton
             >
             <span>{{ fileName || '尚未选择文件' }}</span>
           </div>
@@ -125,7 +127,7 @@
       <ElAlert v-if="parseError" :title="parseError" type="error" :closable="false" />
       <ElAlert
         v-else-if="issues.length > 0"
-        title="题本存在以下问题，请修正后重新选择文件"
+        title="问卷模板存在以下问题，请修正后重新选择文件"
         type="error"
         :closable="false"
       >
@@ -159,7 +161,7 @@
         <dd>{{ viewVersion.questions.length }} 道单选题</dd>
       </dl>
       <ElAlert
-        title="历史版本的题目与选项不会被后续登记覆盖；已有作答始终对应填写时的版本。"
+        title="历史版本的题目与选项不会被后续登记覆盖；已有问卷结果始终对应填写时的版本。"
         type="info"
         :closable="false"
       />
@@ -181,7 +183,7 @@
         v-if="!isRegister && viewVersion"
         type="primary"
         @click="downloadResponseTemplate(viewVersion)"
-        >下载作答导入模板</ElButton
+        >下载问卷结果模板</ElButton
       >
       <ElButton v-if="isRegister" type="primary" :disabled="!canSubmit" :loading="saving" @click="submit()"
         >登记为新版本</ElButton

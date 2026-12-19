@@ -1,5 +1,8 @@
 import { screenState } from './screenSync.js'
 import { metricValue } from './metrics.js'
+import { automaticScreenKeys } from '../../shared/screen-data.ts'
+
+const AUTO_KEYS = new Set(automaticScreenKeys)
 
 /**
  * 大屏指标口径登记表。
@@ -42,25 +45,77 @@ export function liveMetricNote(path) {
 }
 
 /** 共享 API 支持的指标值；接口缺失该字段时返回 null */
-export function liveMetricValue(path) {
+export function liveMetricValue(path, overview = screenState.overview) {
   const read = LIVE_METRICS[path]
-  if (!read || !screenState.overview) return null
+  if (!read || !overview) return null
   try {
-    const value = read(screenState.overview)
+    const value = read(overview)
     return typeof value === 'number' && Number.isFinite(value) ? value : null
   } catch {
     return null
   }
 }
 
-/** 指标来源：shared（共享 API）或 demo（静态演示数据） */
-export function metricSource(path) {
-  return liveMetricValue(path) == null ? 'demo' : 'shared'
+/** 人工维护的大屏数值；没有维护数据或该字段缺失时返回 null */
+export function manualMetricValue(path, overview = screenState.overview) {
+  if (AUTO_KEYS.has(path)) return null
+  const values = overview?.manualData?.values
+  if (!values || typeof values !== 'object') return null
+  const value = values[path]
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-/** 取指标数值与来源，供 Metric 组件渲染 */
-export function resolveMetric(path) {
-  const shared = liveMetricValue(path)
+/** 取指标数值与来源：自动业务（shared）> 人工维护（manual）> 静态演示（demo） */
+export function resolveMetric(path, overview = screenState.overview) {
+  const shared = liveMetricValue(path, overview)
   if (shared != null) return { value: shared, source: 'shared' }
+  const manual = manualMetricValue(path, overview)
+  if (manual != null) return { value: manual, source: 'manual' }
   return { value: metricValue(path), source: 'demo' }
+}
+
+/** 指标来源：shared（自动业务）| manual（人工维护）| demo（静态演示数据） */
+export function metricSource(path, overview = screenState.overview) {
+  return resolveMetric(path, overview).source
+}
+
+export const SOURCE_LABELS = Object.freeze({
+  shared: '共享数据',
+  manual: '人工维护',
+  demo: '演示数据',
+})
+const SOURCE_SHORT = { shared: '共享', manual: '人工', demo: '演示' }
+const SOURCE_KEYS = ['shared', 'manual', 'demo']
+
+/** 汇总多个指标来源，生成分组/单元格的来源标签 */
+export function summarizeSources(sources = []) {
+  const counts = { shared: 0, manual: 0, demo: 0 }
+  for (const source of sources) if (counts[source] != null) counts[source] += 1
+  const present = SOURCE_KEYS.filter((key) => counts[key] > 0)
+  const source = present.length === 1 ? present[0] : present.length > 1 ? 'mixed' : 'demo'
+  const label =
+    source === 'mixed'
+      ? present.map((key) => `${SOURCE_SHORT[key]} ${counts[key]}`).join(' · ')
+      : SOURCE_LABELS[source]
+  return { source, counts, label }
+}
+
+/** 汇总一组指标项（每项可能已是 mixed）的来源标签 */
+export function summarizeSourceItems(sources = []) {
+  const counts = { shared: 0, manual: 0, demo: 0 }
+  let mixed = 0
+  for (const source of sources) {
+    if (counts[source] != null) counts[source] += 1
+    else if (source === 'mixed') mixed += 1
+  }
+  const present = SOURCE_KEYS.filter((key) => counts[key] > 0)
+  if (!mixed && present.length === 1) {
+    return { source: present[0], counts, label: SOURCE_LABELS[present[0]] }
+  }
+  if (!mixed && present.length === 0) {
+    return { source: 'demo', counts, label: SOURCE_LABELS.demo }
+  }
+  const parts = present.map((key) => `${SOURCE_SHORT[key]} ${counts[key]}`)
+  if (mixed) parts.push(`混合 ${mixed}`)
+  return { source: 'mixed', counts, label: parts.join(' · ') }
 }

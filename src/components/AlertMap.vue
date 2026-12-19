@@ -4,6 +4,7 @@ import Corners from './Corners.vue'
 import { createMap } from '../map.js'
 import { dimCfg, dimOf, initialAlerts, nextAlert, mapHM } from '../data/alerts.js'
 import { screenState } from '../data/screenSync.js'
+import { resolveMapPoints } from '../data/mapPoints.js'
 import { demo, NOANIM } from '../demo.js'
 const dim = defineModel({ type: String, required: true })
 const props = defineProps({ clock: String, selected: Number })
@@ -16,6 +17,9 @@ const config = computed(() => dimCfg(dim.value))
 const demoFiltered = computed(() =>
   demoAlerts.value.filter((a) => dim.value === 'all' || a.type.cat === dim.value),
 )
+/* 有人工维护点位时，地图只渲染固定展示点位，不关联预警事件或合成明细 */
+const manualPoints = computed(() => resolveMapPoints())
+const useManualPoints = computed(() => manualPoints.value !== null)
 
 /* 共享 API 预警流水（脱敏投影，无坐标）：轮询成功后替换演示流水与统计 */
 const sharedRows = computed(() => {
@@ -85,10 +89,10 @@ function startDemoStream() {
   interval = setInterval(push, 7000)
 }
 function render() {
-  map.render(dim.value, demoFiltered.value, newId.value)
+  map.render(dim.value, demoFiltered.value, newId.value, manualPoints.value)
   if (props.selected) map.highlight(props.selected)
 }
-watch([demoFiltered, newId], render)
+watch([demoFiltered, newId, manualPoints], render)
 /* 有共享流水时停止模拟推送，避免把合成推送混进共享数据 */
 watch(useShared, (shared) => (shared ? stopDemoStream() : startDemoStream()))
 watch(
@@ -113,8 +117,16 @@ onBeforeUnmount(() => {
     <div class="map-tint"></div>
     <div class="map-ovl">
       <span class="mo-title"><i class="live"></i>预警实时地图 · 松阳县</span>
-      <span class="data-tag demo" title="后台没有预警坐标，地图点位继续使用合成演示坐标">
-        点位为演示数据
+      <span
+        class="data-tag"
+        :class="useManualPoints ? 'manual' : 'demo'"
+        :title="
+          useManualPoints
+            ? '地图点位为人工维护的展示点位，仅按经纬度落图，不关联真实或合成预警详情'
+            : '后台没有预警坐标，地图点位继续使用合成演示坐标'
+        "
+      >
+        {{ useManualPoints ? '点位为人工维护' : '点位为演示数据' }}
       </span>
     </div>
     <div class="feed-wrap" id="feedPanel" :class="`feed-${dim}`">
@@ -210,7 +222,9 @@ onBeforeUnmount(() => {
         >{{ delta > 0 ? '+' : '−' }}</i
       >
     </div>
-    <div class="map-src">底图 © 高德卫星影像 · 点位为演示数据</div>
+    <div class="map-src">
+      底图 © 高德卫星影像 · {{ useManualPoints ? '点位为人工维护' : '点位为演示数据' }}
+    </div>
     <Corners />
   </section>
 </template>

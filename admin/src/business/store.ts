@@ -14,6 +14,8 @@ import type {
   Revision
 } from '../api/business'
 import type { Entry, Person } from './model'
+import type { ScreenDataState } from './screen-data'
+import { emptyScreenData } from './screen-data'
 import type { QuestionnaireState } from './questionnaire'
 import { emptyQuestionnaire } from './questionnaire'
 import type {
@@ -61,6 +63,7 @@ export const useBusiness = defineStore('business', () => {
   const tasksRef = shallowRef<TaskView[]>([])
   const notificationsRef = shallowRef<NotificationView[]>([])
   const questionnairesRef = shallowRef<QuestionnaireState>(emptyQuestionnaire())
+  const screenDataRef = shallowRef<ScreenDataState>(emptyScreenData())
   const revision = ref<number | string>(0)
   const failure = ref(false)
   const loading = ref(false)
@@ -98,6 +101,7 @@ export const useBusiness = defineStore('business', () => {
   const tasks = computed<TaskView[]>(() => tasksRef.value)
   const notifications = computed<NotificationView[]>(() => notificationsRef.value)
   const questionnaires = computed<QuestionnaireState>(() => questionnairesRef.value)
+  const screenData = computed<ScreenDataState>(() => screenDataRef.value)
 
   function sessionKey() {
     return actorKeyOf(auth.actor)
@@ -124,6 +128,7 @@ export const useBusiness = defineStore('business', () => {
     notificationsRef.value = bootstrap.notifications
     staffRef.value = bootstrap.staff
     questionnairesRef.value = bootstrap.questionnaires
+    screenDataRef.value = bootstrap.screenData
     revision.value = bootstrap.revision
     auth.setActor(bootstrap.actor)
     loaded.value = true
@@ -142,6 +147,7 @@ export const useBusiness = defineStore('business', () => {
     tasksRef.value = []
     notificationsRef.value = []
     questionnairesRef.value = emptyQuestionnaire()
+    screenDataRef.value = emptyScreenData()
     revision.value = 0
     loaded.value = false
     failure.value = false
@@ -369,6 +375,7 @@ export const useBusiness = defineStore('business', () => {
     tasks,
     notifications,
     questionnaires,
+    screenData,
     revision,
     failure,
     loading,

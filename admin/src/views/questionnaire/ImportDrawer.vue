@@ -46,13 +46,20 @@
     fileName.value = file.name
     loading.value = true
     try {
-      const sheetRows = await readWorkbookRows(file, '作答表')
+      let sheetRows: unknown[][]
+      try {
+        sheetRows = await readWorkbookRows(file, '结果表', { requireSheet: true })
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes('缺少工作表“结果表”')) throw error
+        // 兼容旧结果文件，新模板使用“结果表”。
+        sheetRows = await readWorkbookRows(file, '作答表', { requireSheet: true })
+      }
       const parsed = parseResponseRows(sheetRows, version.value)
-      if (parsed.length === 0) throw new Error('表格中没有作答数据行')
+      if (parsed.length === 0) throw new Error('表格中没有问卷结果数据行')
       rows.value = parsed
       preview.value = await previewQuestionnaireImportApi(round.value.id, parsed)
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : '作答表格解析失败'
+      errorMessage.value = error instanceof Error ? error.message : '问卷结果表格解析失败'
     } finally {
       loading.value = false
     }
@@ -96,7 +103,7 @@
 <template>
   <ElDrawer
     v-model="visible"
-    title="导入问卷作答"
+    title="导入问卷结果"
     size="min(100%, 760px)"
     append-to-body
     :close-on-click-modal="false"
@@ -114,9 +121,9 @@
         </dd>
       </dl>
       <ElAlert
-        :title="`每行填写一名重点人员的一次完整作答；答案填写选项原文，共 ${
+        :title="`每行填写一名重点人员的一份问卷结果（逐题答案）；答案填写选项原文，共 ${
           version?.questions.length ?? 0
-        } 题均须作答；填写时间格式 YYYY-MM-DD HH:mm。确认后仅导入有效记录，完全重复的记录跳过，错误行修正后可重新上传。`"
+        } 题每题填写一个选项原文；填写时间格式 YYYY-MM-DD HH:mm。确认后仅导入有效记录，完全重复的记录跳过，错误行修正后可重新上传。`"
         type="info"
         :closable="false"
       />
@@ -129,13 +136,13 @@
           @change="onFileChange"
         />
         <ElButton :icon="Upload" :loading="loading" @click="fileInput?.click()"
-          >选择作答表格</ElButton
+          >选择问卷结果表格</ElButton
         >
         <ElButton
           v-if="version"
           :icon="Download"
           @click="downloadResponseTemplate(version)"
-          >下载作答模板</ElButton
+          >下载问卷结果模板</ElButton
         >
         <span class="file-name">{{ fileName || '尚未选择文件' }}</span>
       </div>

@@ -2,10 +2,21 @@
 import Corners from './Corners.vue'
 import PanelHeading from './PanelHeading.vue'
 import { computed, defineAsyncComponent } from 'vue'
-import { analytics, months } from '../data/analytics.js'
+import { months, resolveAnalytics } from '../data/analytics.js'
 const LineChart = defineAsyncComponent(() => import('./LineChart.vue'))
 const dim = defineModel({ type: String, required: true })
-const data = computed(() => analytics[dim.value] ?? analytics.all)
+const data = computed(() => resolveAnalytics(dim.value))
+const tagText = (chart) => (chart.source === 'manual' ? '人工维护' : '演示数据')
+const growthTagTitle = computed(() =>
+  data.value.growth.source === 'manual'
+    ? '增长趋势与同比/环比来自基础数据的人工维护值'
+    : '后台没有人员历史快照，增长趋势与同比/环比为合成演示数据',
+)
+const warnTagTitle = computed(() =>
+  data.value.warn.source === 'manual'
+    ? '预警与处置趋势来自基础数据的人工维护值'
+    : '后台没有历史月度快照，预警与处置趋势为合成演示数据',
+)
 
 const pct = (cur, prev) => (prev ? (cur - prev) / prev : 0)
 const pctText = (v) => `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`
@@ -64,8 +75,9 @@ const warnChart = computed(() => {
           <PanelHeading
             icon="i-chart"
             :title="data.growth.title"
-            tag="演示数据"
-            tag-title="后台没有人员历史快照，增长趋势与同比/环比为合成演示数据"
+            :tag="tagText(data.growth)"
+            :tag-kind="data.growth.source"
+            :tag-title="growthTagTitle"
           />
           <div class="chart-hd-row">
             <div class="chart-kpis">
@@ -81,8 +93,9 @@ const warnChart = computed(() => {
           <PanelHeading
             icon="i-bell"
             :title="data.warn.title"
-            tag="演示数据"
-            tag-title="后台没有历史月度快照，预警与处置趋势为合成演示数据"
+            :tag="tagText(data.warn)"
+            :tag-kind="data.warn.source"
+            :tag-title="warnTagTitle"
           />
           <div class="chart-hd-row">
             <div class="chart-kpis">

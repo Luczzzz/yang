@@ -173,7 +173,9 @@ function dmApplyQry(type, vals, { kw, st, sex }) {
   return true
 }
 
-export function detailFor(path) {
+export const MANUAL_DETAIL_MESSAGE = '当前为人工维护的汇总数据，暂无明细'
+
+export function detailFor(path, options = {}) {
   let [title, type] = Object.hasOwn(DM_MAP, path) ? DM_MAP[path] : []
   const warning = path.match(/^(preventionSexual|crime|other)\.warn\.(\d+)\.([wd])$/)
   const name = warning
@@ -186,7 +188,11 @@ export function detailFor(path) {
     type = 'event'
   }
   if (!title) return null
-  return { path, title, type, total: metricValue(path), tag: dmTagOf(title) }
+  const total = metricValue(path)
+  if (options.manual) {
+    return { path, title, total, manual: true, message: MANUAL_DETAIL_MESSAGE }
+  }
+  return { path, title, type, total, tag: dmTagOf(title) }
 }
 
 export const pageSize = 10

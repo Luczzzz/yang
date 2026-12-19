@@ -86,14 +86,14 @@ test('作答表解析按题目列读取选项原文并保留表格行号', () =>
   )
   assert.throws(
     () => parseResponseRows([['姓名', '填写时间']], version()),
-    /作答表缺少表头/
+    /结果表缺少表头/
   )
 })
 
-test('生成的作答模板包含全部题目列和选项说明', () => {
+test('生成的问卷结果模板使用结果表并包含全部题目列和选项说明', () => {
   const workbook = buildResponseTemplateWorkbook(version())
-  assert.deepEqual(workbook.SheetNames, ['作答表', '说明'])
-  const answerRows = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets['作答表'], {
+  assert.deepEqual(workbook.SheetNames, ['结果表', '说明'])
+  const answerRows = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets['结果表'], {
     header: 1,
     defval: ''
   })

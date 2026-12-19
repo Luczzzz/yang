@@ -129,6 +129,7 @@ export type Database = {
   rows: Entry[]
   workflow?: import('./workflow.ts').WorkflowState
   questionnaire?: import('./questionnaire.ts').QuestionnaireState
+  screenData?: import('../../../shared/screen-data.ts').ScreenDataState
 }
 
 export function personsByNationalId(db: Database, value: string): Person[] {

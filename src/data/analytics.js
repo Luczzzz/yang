@@ -1,3 +1,5 @@
+import { screenState } from './screenSync.js'
+
 /* 右侧趋势图演示数据：本年/上年同期曲线，用于计算同比、环比 */
 export const months = ['1月', '2月', '3月', '4月', '5月', '6月']
 
@@ -92,4 +94,49 @@ export const analytics = {
       previous: [5, 6, 8, 9, 11, 13],
     },
   },
+}
+
+
+const CHART_SERIES = {
+  growth: [
+    ['current', 'growth.current'],
+    ['previous', 'growth.previous'],
+  ],
+  warn: [
+    ['warn', 'warn.warn'],
+    ['handled', 'warn.handled'],
+    ['previous', 'warn.previous'],
+  ],
+}
+
+function resolveChart(base, values, dim, chart) {
+  let manual = false
+  const chartData = { ...base }
+  for (const [prop, suffix] of CHART_SERIES[chart]) {
+    const series = []
+    base[prop].forEach((fallback, month) => {
+      const raw = values?.[`analytics.${dim}.${suffix}.${month}`]
+      if (typeof raw === 'number' && Number.isFinite(raw)) {
+        manual = true
+        series.push(raw)
+      } else {
+        series.push(fallback)
+      }
+    })
+    chartData[prop] = series
+  }
+  chartData.source = manual ? 'manual' : 'demo'
+  return chartData
+}
+
+/** 右侧趋势图取数：人工维护值按字段覆盖静态演示值，月份沿用现有 1-6 月 */
+export function resolveAnalytics(dim, overview = screenState.overview) {
+  const key = Object.hasOwn(analytics, dim) ? dim : 'all'
+  const base = analytics[key]
+  const values = overview?.manualData?.values
+  return {
+    ...base,
+    growth: resolveChart(base.growth, values, key, 'growth'),
+    warn: resolveChart(base.warn, values, key, 'warn'),
+  }
 }

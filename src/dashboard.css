@@ -2038,6 +2038,11 @@ button:focus-visible {
   background: rgba(103, 194, 58, 0.12);
   border: 1px solid rgba(103, 194, 58, 0.45);
 }
+.data-tag.manual {
+  color: #8fd8ff;
+  background: rgba(79, 195, 255, 0.12);
+  border: 1px solid rgba(79, 195, 255, 0.48);
+}
 .data-tag.demo,
 .data-tag.mixed {
   color: #ffd98e;
@@ -2060,6 +2065,19 @@ button:focus-visible {
 }
 .kpi-chip.demo .lb {
   color: #d8b478;
+}
+.kpi-chip.manual {
+  border-color: rgba(79, 195, 255, 0.55);
+}
+.kpi-chip.manual .lb {
+  color: #bfe7ff;
+}
+.kpi-chip.mixed {
+  border-style: dashed;
+  border-color: rgba(143, 182, 217, 0.55);
+}
+.kpi-chip.mixed .lb {
+  color: #bcd9f2;
 }
 .p-hd .data-tag {
   margin-left: 4px;

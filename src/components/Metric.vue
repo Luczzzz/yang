@@ -7,14 +7,17 @@ const openDetail = inject('openDetail')
 const progress = inject('progress', null)
 const resolved = computed(() => resolveMetric(props.path))
 const shared = computed(() => resolved.value.source === 'shared')
-/* 共享数值不做入场计数动画；演示数值保留原稿的入场动画 */
+const manual = computed(() => resolved.value.source === 'manual')
+/* 共享与人工维护数值不做入场计数动画；演示数值保留原稿的入场动画 */
 const shown = computed(() =>
-  Math.round(resolved.value.value * (shared.value ? 1 : (progress?.value ?? 1))),
+  Math.round(resolved.value.value * (resolved.value.source === 'demo' ? (progress?.value ?? 1) : 1)),
 )
 const hint = computed(() =>
   shared.value
     ? `${liveMetricNote(props.path) ?? '共享演示环境的后台统计'}（明细列表尚未接入）`
-    : '点击查看详情（演示数据）',
+    : manual.value
+      ? '人工维护数据，点击查看说明（暂无明细）'
+      : '点击查看详情（演示数据）',
 )
 function open() {
   if (!shared.value) openDetail(props.path)

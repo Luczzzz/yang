@@ -1,3 +1,5 @@
+import { emptyScreenData, previewScreenRows } from '../../../shared/screen-data.ts'
+import type { ScreenDataState } from '../../../shared/screen-data.ts'
 import type { Config } from '../config.ts'
 import type { DbPool } from '../db/pool.ts'
 import { withReadSnapshot, withTransaction } from '../db/pool.ts'
@@ -34,6 +36,7 @@ export type BusinessProjection = {
   notifications: NotificationView[]
   staff: StaffMember[]
   questionnaires: QuestionnaireState
+  screenData: ScreenDataState
   revision: number
 }
 
@@ -77,6 +80,7 @@ export function buildProjection(db: Database, actor: Actor, revision: number): B
     notifications: flow.listNotifications(),
     staff: scopedStaff(db, actor),
     questionnaires: isPlatform ? (db.questionnaire ?? emptyQuestionnaire()) : emptyQuestionnaire(),
+    screenData: isPlatform ? (db.screenData ?? emptyScreenData()) : emptyScreenData(),
     revision
   }
 }
@@ -160,6 +164,30 @@ type CommandContext = {
 type CommandHandler = (ctx: CommandContext, args: Record<string, unknown>) => unknown
 
 const commands: Record<string, CommandHandler> = {
+  importScreenData: (ctx, args) => {
+    const input = inputOf(args)
+    commands.saveScreenData(ctx, { input })
+    const state = ctx.db.screenData!
+    state.batches.push({
+      id: `SJ-${ctx.db.next++}`, type: '基础数据',
+      fileName: typeof input.fileName === 'string' ? input.fileName.slice(0, 255) : '',
+      importedAt: state.updatedAt, importedBy: { id: ctx.actor.id, name: ctx.actor.name },
+      totalRows: (input.rows as unknown[]).length, importedCount: (input.rows as unknown[]).length,
+      skippedCount: 0, errorCount: 0
+    })
+    return state
+  },
+  saveScreenData: ({ db, actor }, args) => {
+    requirePlatform(actor, '维护大屏基础数据')
+    const preview = previewScreenRows(inputOf(args).rows)
+    if (preview.summary.errors) throw badRequest(preview.rows.filter(row => row.status === '错误').map(row => `第${row.row}行：${row.message}`).join('；'))
+    const state = db.screenData ?? emptyScreenData()
+    for (const row of preview.rows) state.values[row.key] = row.value!
+    state.updatedAt = localTime()
+    state.updatedBy = { id: actor.id, name: actor.name }
+    db.screenData = state
+    return state
+  },
   saveRecord: ({ db, actor }, args) => {
     requirePlatform(actor, '维护重点人员、宣教活动与走访记录')
     return saveRecordFn(db, recordFromSaveArgs(args), localTime())
@@ -258,8 +286,18 @@ const commands: Record<string, CommandHandler> = {
     const config = isPlainObject(args.config) ? args.config : {}
     return workflow(db, actor).runDueReminders(localTime(), config as never)
   },
-  registerQuestionnaireVersion: ({ db, actor }, args) =>
-    registerVersion(db, actor, inputOf(args), localTime()),
+  registerQuestionnaireVersion: ({ db, actor }, args) => {
+    const input = inputOf(args)
+    const version = registerVersion(db, actor, input, localTime())
+    const state = db.screenData ??= emptyScreenData()
+    state.batches.push({
+      id: `MB-${db.next++}`, type: '问卷模板', versionId: version.id,
+      fileName: typeof input.fileName === 'string' ? input.fileName.slice(0, 255) : '',
+      importedAt: localTime(), importedBy: { id: actor.id, name: actor.name },
+      totalRows: version.questions.length, importedCount: version.questions.length, skippedCount: 0, errorCount: 0
+    })
+    return version
+  },
   createQuestionnaireRound: ({ db, actor }, args) =>
     createRound(db, actor, inputOf(args), localTime()),
   adjustQuestionnaireRoundRoster: ({ db, actor }, args) =>
@@ -363,6 +401,7 @@ export async function resetBusinessSnapshot(db: Database, config: Config, revisi
   db.rows = fresh.rows
   db.workflow = fresh.workflow
   db.questionnaire = fresh.questionnaire
+  db.screenData = fresh.screenData
   return backupPath
 }
 

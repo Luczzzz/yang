@@ -56,6 +56,8 @@
  * 界面按维度展示的指标（各专题的关注人员、宣教活动、走访）依赖 byTag / byCategory，
  * 顶层 total 等总量字段会被规范化保留，但不会冒充单一维度的数值。
  */
+import { automaticScreenKeys } from '../../shared/screen-data.ts'
+
 export const OVERVIEW_URL = '/api/screen/overview'
 export const ALERTS_URL = '/api/screen/alerts'
 /** 未登录时的后台登录入口（部署默认 /admin/，如分开部署可用 VITE_ADMIN_LOGIN_URL 覆盖） */
@@ -187,6 +189,20 @@ function visitCounts(value) {
 const ALERT_TIME_KEYS = ['lastHour', 'recentHour', 'recent1h', 'last1h', 'hour', 'hourly', 'hourCount']
 const ALERT_PENDING_KEYS = ['pending', 'todo', 'pendingCount', 'unhandled', 'open']
 
+/* 人工维护大屏数据：仅保留有限数值，自动业务统计字段永远不能由人工值覆盖 */
+const AUTO_KEYS = new Set(automaticScreenKeys)
+function normalizeManualData(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const values = value.values
+  if (!values || typeof values !== 'object' || Array.isArray(values)) return null
+  const out = {}
+  for (const [key, raw] of Object.entries(values)) {
+    if (AUTO_KEYS.has(key)) continue
+    if (typeof raw === 'number' && Number.isFinite(raw)) out[key] = raw
+  }
+  return { values: out, updatedAt: textOf(value.updatedAt) ?? '' }
+}
+
 export function normalizeOverview(input) {
   const raw = unwrap(input) ?? {}
   const people = pick(raw, 'people', 'persons', 'person', 'population')
@@ -234,6 +250,7 @@ export function normalizeOverview(input) {
       lastHour: countOf(pick(alertObj, ...ALERT_TIME_KEYS)),
       pending: countOf(pick(alertObj, ...ALERT_PENDING_KEYS)),
     },
+    manualData: normalizeManualData(pick(raw, 'manualData')),
   }
 }
 

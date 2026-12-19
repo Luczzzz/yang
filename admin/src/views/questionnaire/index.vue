@@ -1,14 +1,16 @@
 <script setup lang="ts">
-  import { Plus } from '@element-plus/icons-vue'
+  import { Plus, Upload } from '@element-plus/icons-vue'
+  import { useRoute, useRouter } from 'vue-router'
   import { useBusiness } from '@/business/store'
   import { roundProgress, versionLabel } from '@/business/questionnaire'
   import type { QuestionnaireRound } from '@/business/questionnaire'
   import { downloadResponseTemplate } from './parse'
   import VersionDrawer from './VersionDrawer.vue'
   import RoundDrawer from './RoundDrawer.vue'
-  import ImportDrawer from './ImportDrawer.vue'
   import ResponseDrawer from './ResponseDrawer.vue'
 
+  const route = useRoute()
+  const router = useRouter()
   const store = useBusiness()
   const tab = ref<'rounds' | 'versions'>('rounds')
   const versions = computed(() => store.questionnaires.versions)
@@ -32,7 +34,7 @@
   const createForm = ref({ name: '', versionId: '' })
   function openCreate() {
     if (versions.value.length === 0) {
-      ElMessage.warning('请先登记问卷版本')
+      ElMessage.warning('请先在导入中心上传问卷模板')
       return
     }
     createForm.value = { name: '', versionId: sortedVersions.value[0]?.id ?? '' }
@@ -58,19 +60,45 @@
     }
   }
 
+  function openTemplateImport() {
+    router.push({ path: '/imports', query: { type: 'questionnaire-template' } })
+  }
+  function openResultImport(id: string) {
+    router.push({ path: '/imports', query: { type: 'questionnaire-results', roundId: id } })
+  }
   const roundId = ref('')
-  const importRoundId = ref('')
   const responseId = ref('')
+
+  function openFromQuery() {
+    const roundQuery = Array.isArray(route.query.roundId) ? route.query.roundId[0] : route.query.roundId
+    const versionQuery = Array.isArray(route.query.versionId)
+      ? route.query.versionId[0]
+      : route.query.versionId
+    if (route.query.tab === 'versions') tab.value = 'versions'
+    if (typeof roundQuery === 'string' && rounds.value.some((item) => item.id === roundQuery)) {
+      roundId.value = roundQuery
+    }
+    if (
+      typeof versionQuery === 'string' &&
+      versions.value.some((item) => item.id === versionQuery)
+    ) {
+      versionDrawer.value = versionQuery
+    }
+  }
+  onMounted(openFromQuery)
+  watch(() => route.query, openFromQuery)
 </script>
 <template>
   <section class="workspace">
     <div class="heading">
       <div>
-        <h1>问卷测评</h1>
-        <p class="sub">只管理问卷版本、轮次与作答记录导入，不评分、不判定风险、不生成预警。</p>
+        <h1>问卷管理</h1>
+        <p class="sub">
+          管理问卷模板版本、轮次与问卷结果查看；模板与结果上传请在导入中心完成，不评分、不判定风险、不生成预警。
+        </p>
       </div>
       <div class="actions">
-        <ElButton @click="versionDrawer = ''">登记问卷版本</ElButton>
+        <ElButton :icon="Upload" @click="openTemplateImport()">上传问卷模板</ElButton>
         <ElButton type="primary" :icon="Plus" :disabled="store.failure" @click="openCreate()"
           >新建轮次</ElButton
         >
@@ -96,7 +124,7 @@
         <ElTable
           :data="sortedRounds"
           row-key="id"
-          empty-text="暂无问卷轮次，请先登记问卷版本并新建轮次"
+          empty-text="暂无问卷轮次，请先在导入中心上传问卷模板并新建轮次"
         >
           <ElTableColumn label="轮次名称" min-width="200">
             <template #default="{ row }">
@@ -117,10 +145,10 @@
           <ElTableColumn label="待导入" width="84">
             <template #default="{ row }">{{ progressOf(row).pending }}</template>
           </ElTableColumn>
-          <ElTableColumn label="操作" width="170" align="right">
+          <ElTableColumn label="操作" width="200" align="right">
             <template #default="{ row }">
               <ElButton link type="primary" @click="roundId = row.id">查看</ElButton>
-              <ElButton link type="primary" @click="importRoundId = row.id">导入作答</ElButton>
+              <ElButton link type="primary" @click="openResultImport(row.id)">导入问卷结果</ElButton>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -130,7 +158,7 @@
         <ElTable
           :data="sortedVersions"
           row-key="id"
-          empty-text="暂无问卷版本，请上传题本登记初始版本"
+          empty-text="暂无问卷版本，请在导入中心上传问卷模板登记初始版本"
         >
           <ElTableColumn prop="id" label="版本编号" width="100" />
           <ElTableColumn prop="name" label="问卷名称" min-width="220" show-overflow-tooltip />
@@ -148,7 +176,7 @@
             <template #default="{ row }">
               <ElButton link type="primary" @click="openVersion(row.id)">查看题目</ElButton>
               <ElButton link type="primary" @click="downloadResponseTemplate(row)"
-                >下载作答模板</ElButton
+                >下载问卷结果模板</ElButton
               >
             </template>
           </ElTableColumn>
@@ -195,8 +223,8 @@
     </ElDialog>
 
     <VersionDrawer
-      v-if="versionDrawer !== null"
-      :version-id="versionDrawer || undefined"
+      v-if="versionDrawer"
+      :version-id="versionDrawer"
       @close="versionDrawer = null"
       @registered="versionDrawer = null"
     />
@@ -204,14 +232,8 @@
       v-if="roundId"
       :round-id="roundId"
       @close="roundId = ''"
-      @import="importRoundId = roundId"
+      @import="openResultImport(roundId)"
       @open-response="responseId = $event"
-    />
-    <ImportDrawer
-      v-if="importRoundId"
-      :round-id="importRoundId"
-      @close="importRoundId = ''"
-      @imported="importRoundId = ''"
     />
     <ResponseDrawer v-if="responseId" :response-id="responseId" @close="responseId = ''" />
   </section>

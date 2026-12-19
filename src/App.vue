@@ -12,6 +12,7 @@ import AlertDetail from './components/AlertDetail.vue'
 import { demo, NOANIM } from './demo.js'
 import { startScreenSync, stopScreenSync } from './data/screenSync.js'
 import { TIP_MAP } from './data/metrics.js'
+import { resolveMetric } from './data/liveMetrics.js'
 import { detailFor } from './data/details.js'
 import { mapFull, DIMS } from './data/alerts.js'
 
@@ -25,6 +26,11 @@ const clock = ref(clockTime())
 const progress = ref(NOANIM ? 1 : 0)
 const dialog = shallowRef(null)
 function openDetail(path, query = '') {
+  if (resolveMetric(path).source === 'manual') {
+    const detail = detailFor(path, { manual: true })
+    if (detail) dialog.value = { manual: detail }
+    return
+  }
   const detail = detailFor(path)
   if (detail) dialog.value = { detail, query }
 }
@@ -92,6 +98,19 @@ onBeforeUnmount(() => {
         @close="dialog = null"
         @more="openDetail(dialog.alert.type.path)"
       />
+      <DialogFrame
+        v-else-if="dialog?.manual"
+        prefix="mdm"
+        :title="dialog.manual.title"
+        width="560px"
+        @close="dialog = null"
+      >
+        <div class="hm-body">
+          <div class="hm-txt" id="mdmTxt">
+            <div class="hm-intro">{{ dialog.manual.message }}</div>
+          </div>
+        </div>
+      </DialogFrame>
       <DialogFrame
         v-else-if="dialog?.tip"
         prefix="hm"
