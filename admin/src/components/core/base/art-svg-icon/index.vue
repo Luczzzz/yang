@@ -17,7 +17,8 @@
     Tickets,
     UserFilled,
     DataBoard,
-    UploadFilled
+    UploadFilled,
+    Notebook
   } from '@element-plus/icons-vue'
   import type { Component } from 'vue'
   const localIcons: Record<string, Component> = {
@@ -29,7 +30,8 @@
     Tickets,
     UserFilled,
     DataBoard,
-    UploadFilled
+    UploadFilled,
+    Notebook
   }
 
   defineOptions({ name: 'ArtSvgIcon', inheritAttrs: false })
