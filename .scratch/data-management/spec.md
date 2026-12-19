@@ -22,6 +22,6 @@
 - `previewScreenRows(rows)` 校验 `{key,value}[]`，返回 `{rows:[{row,key,label,value,status:'可导入'|'错误',message}],summary:{total,importable,errors}}`，未知key(含自动指标)、重复key、非法数值拒绝。
 
 bootstrap/命令投影新增 `screenData`（非管理员返回空状态）。具名命令 `saveScreenData {input:{rows:{key,value}[]}}`、`importScreenData {input:{rows,fileName}}`；统一写 snapshot/revision。现有 `registerQuestionnaireVersion` 支持可选 `fileName` 并新增模板批次到 screenData.batches。
-大屏 overview 新增 `manualData: {values: Record<string,number>, updatedAt}`，返回 catalog 默认值合并保存值，不含操作者和导入历史；业务自动字段始终排除。
+大屏 overview 新增 `manualData: {values: Record<string,number>, updatedAt} | null`，只返回已保存的人工值，不含操作者和导入历史；尚未保存的项目继续明确标为演示数据，业务自动字段不接受人工覆盖。
 前端问卷上传组件复用 VersionDrawer（新增导入文件名）/ImportDrawer。路由 `/data-maintenance` 和 `/imports` 只限管理员；问卷页面跳转 `/imports?type=questionnaire-template` 或 `/imports?type=questionnaire-results&roundId=...`。
 基础数据 XLSX 使用工作表“基础数据”，表头“项目编号、项目名称、数值”，编号稳定，名称仅提示，值按固定类型校验。
