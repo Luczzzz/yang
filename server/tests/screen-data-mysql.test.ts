@@ -20,18 +20,18 @@ test('MySQL：基础数据跨连接持久化，冲突及整批错误不写入', 
     await seedBusinessData(pool)
     const before = await getBootstrap(pool, config, admin)
     const saved = await executeCommand(pool, config, admin, { name: 'importScreenData', expectedRevision: before.revision, args: { input: {
-      fileName: 'integration.xlsx', rows: [{ key: 'basic.local', value: 4321 }]
+      fileName: 'integration.xlsx', rows: [{ key: 'basic.student', value: 4321 }]
     } } })
     const otherPool = createPool(config)
     try {
       const read = await getBootstrap(otherPool, config, admin)
-      assert.equal(read.screenData.values['basic.local'], 4321)
+      assert.equal(read.screenData.values['basic.student'], 4321)
       assert.equal(read.screenData.batches.at(-1)?.fileName, 'integration.xlsx')
-      assert.equal((await getScreenOverview(otherPool)).manualData!.values['basic.local'], 4321)
-      await assert.rejects(() => executeCommand(otherPool, config, admin, { name: 'saveScreenData', expectedRevision: before.revision, args: { input: { rows: [{ key: 'basic.local', value: 999 }] } } }), /其他用户修改/)
-      await assert.rejects(() => executeCommand(otherPool, config, admin, { name: 'importScreenData', expectedRevision: saved.revision, args: { input: { rows: [{ key: 'basic.local', value: 999 }, { key: 'crime.total', value: 5 }] } } }), /不可人工维护/)
+      assert.equal((await getScreenOverview(otherPool)).manualData!.values['basic.student'], 4321)
+      await assert.rejects(() => executeCommand(otherPool, config, admin, { name: 'saveScreenData', expectedRevision: before.revision, args: { input: { rows: [{ key: 'basic.student', value: 999 }] } } }), /其他用户修改/)
+      await assert.rejects(() => executeCommand(otherPool, config, admin, { name: 'importScreenData', expectedRevision: saved.revision, args: { input: { rows: [{ key: 'basic.student', value: 999 }, { key: 'crime.total', value: 5 }] } } }), /不可人工维护/)
       const unchanged = await getBootstrap(otherPool, config, admin)
-      assert.equal(unchanged.screenData.values['basic.local'], 4321)
+      assert.equal(unchanged.screenData.values['basic.student'], 4321)
       assert.equal(unchanged.revision, saved.revision)
     } finally { await otherPool.end() }
   } finally { await pool.end() }

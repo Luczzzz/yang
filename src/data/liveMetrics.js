@@ -24,8 +24,7 @@ const LIVE_METRICS = {
   /* 宣教活动场次与人次（防自杀维度） */
   'suicide.activities': (o) => o.activities.byCategory.sui?.count,
   'suicide.participants': (o) => o.activities.byCategory.sui?.participants,
-  /* 走访记录次数（防犯罪 / 防自杀维度） */
-  'crime.visits': (o) => o.visits.byCategory.crime,
+  /* 走访记录次数（防自杀维度） */
   'suicide.visits': (o) => o.visits.byCategory.sui,
 }
 
@@ -37,7 +36,6 @@ const LIVE_NOTES = {
   'preventionSexual.eduTotal': '“防性侵”业务维度的宣教活动覆盖人次',
   'suicide.activities': '“防自杀”业务维度的宣教活动场次',
   'suicide.participants': '“防自杀”业务维度的宣教活动覆盖人次',
-  'crime.visits': '“防犯罪”业务维度的走访记录次数',
   'suicide.visits': '“防自杀”业务维度的走访记录次数',
 }
 export function liveMetricNote(path) {

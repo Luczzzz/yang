@@ -8,38 +8,34 @@ import { isOverdueTask } from '../domain/workflow.ts'
 import { loadSnapshot } from '../business/repository.ts'
 
 const demoScreenMetrics = [
-  'basic.totalWcn',
-  'basic.local',
-  'basic.localStudent',
-  'basic.localNonStudent',
-  'basic.other',
+  'basic.student',
+  'basic.dropout',
+  'basic.returned',
+  'basic.nonStudent',
   'basic.localCrime',
-  'basic.localHousehold',
-  'basic.inflow',
-  'basic.crimeStudent',
-  'basic.crimeNonStudent',
-  'preventionSexual.victim',
-  'preventionSexual.offender',
-  'preventionSexual.highRiskLove',
-  'preventionSexual.other',
+  'basic.serious',
+  'basic.care',
+  'basic.careTotal',
+  'basic.specialSchool',
+  'basic.specialSchoolTotal',
   'preventionSexual.eduFemale',
   'preventionSexual.eduMale',
   'preventionSexual.keyTalk',
   'preventionSexual.keyClue',
-  'crime.previous',
-  'crime.theft',
-  'crime.fight',
-  'crime.drugs',
-  'crime.prostitution',
-  'crime.idle',
+  'preventionSexual.suspectTalk',
+  'preventionSexual.joint',
   'crime.dropout',
+  'crime.idle',
+  'crime.previous',
   'crime.help',
+  'crime.link',
   'suicide.education',
   'suicide.health',
   'suicide.police',
   'suicide.other',
   'suicide.support',
   'suicide.jointDisp',
+  'suicide.joint',
   'other.localIn',
   'other.baseIn',
   'trend',
@@ -70,6 +66,15 @@ function countBy<T>(items: T[], keys: readonly string[], keyOf: (item: T) => str
 
 function parseLocalTime(value: string) {
   return new Date(value.replace(' ', 'T')).getTime()
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+
+function countAlertsSince(alerts: WorkflowAlert[], fromMs: number, toMs: number) {
+  return alerts.filter((alert) => {
+    const time = parseLocalTime(alert.time)
+    return Number.isFinite(time) && time >= fromMs && time <= toMs + 5 * 60 * 1000
+  }).length
 }
 
 function isPerson(row: Entry): row is Person {
@@ -154,10 +159,9 @@ export function buildScreenOverview(db: Database, nowMs = Date.now()) {
   }
 
   const hourAgo = nowMs - 60 * 60 * 1000
-  const lastHour = alerts.filter((alert) => {
-    const time = parseLocalTime(alert.time)
-    return Number.isFinite(time) && time >= hourAgo && time <= nowMs + 5 * 60 * 1000
-  }).length
+  const weekAgo = nowMs - WEEK_MS
+  const lastHour = countAlertsSince(alerts, hourAgo, nowMs)
+  const last7Days = countAlertsSince(alerts, weekAgo, nowMs)
   const pending = facts.filter((fact) => fact.pending).length
   const evaluatedNoTask = alerts.filter(
     (alert) => alert.evaluations.at(-1)?.outcome === '无需形成任务'
@@ -201,6 +205,7 @@ export function buildScreenOverview(db: Database, nowMs = Date.now()) {
     alerts: {
       total: alerts.length,
       lastHour,
+      last7Days,
       pending,
       byCategory: countBy(alerts, categories, (alert) => alert.category),
       byLevel: countBy(alerts, levels, (alert) => alert.level),
@@ -252,10 +257,10 @@ export function buildScreenAlerts(db: Database, nowMs = Date.now()) {
       const diff = parseLocalTime(b.time) - parseLocalTime(a.time)
       return diff !== 0 ? diff : b.id.localeCompare(a.id)
     })
-  const lastHour = facts.filter(({ alert }) => {
-    const time = parseLocalTime(alert.time)
-    return Number.isFinite(time) && time >= hourAgo && time <= nowMs + 5 * 60 * 1000
-  }).length
+  const weekAgo = nowMs - WEEK_MS
+  const alertList = facts.map((fact) => fact.alert)
+  const lastHour = countAlertsSince(alertList, hourAgo, nowMs)
+  const last7Days = countAlertsSince(alertList, weekAgo, nowMs)
   const pending = facts.filter((fact) => fact.pending).length
   return {
     generatedAt: new Date(nowMs).toISOString(),
@@ -264,6 +269,7 @@ export function buildScreenAlerts(db: Database, nowMs = Date.now()) {
     demoNotice,
     total: items.length,
     lastHour,
+    last7Days,
     pending,
     alerts: items
   }

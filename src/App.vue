@@ -54,8 +54,8 @@ onMounted(() => {
     frame = requestAnimationFrame(animate)
   }
   if (demo.has('dmdemo'))
-    openDetail(demo.get('dmdemo') || 'preventionSexual.highRiskLove', demo.get('dmq') || '')
-  if (demo.has('helptip')) openTip(demo.get('helptip') || 'totalWcn')
+    openDetail(demo.get('dmdemo') || 'preventionSexual.keyTalk', demo.get('dmq') || '')
+  if (demo.has('helptip')) openTip(demo.get('helptip') || 'student')
 })
 onBeforeUnmount(() => {
   stopScreenSync()

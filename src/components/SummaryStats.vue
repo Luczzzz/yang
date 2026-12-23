@@ -11,7 +11,7 @@ import {
 
 const dim = defineModel({ type: String, required: true })
 const scopes = [
-  { key: 'all', name: '全局概览', icon: 'i-dots', color: '#5CD5FF' },
+  { key: 'all', name: '基本情况', icon: 'i-dots', color: '#5CD5FF' },
   { key: 'sex', name: DIMS.sex.n, ...DIMS.sex },
   { key: 'sui', name: DIMS.sui.n, ...DIMS.sui },
   { key: 'crime', name: DIMS.crime.n, ...DIMS.crime },
@@ -31,12 +31,25 @@ const groupsByDim = {
   all: [
     {
       no: '1',
-      title: '基础情况',
+      title: '基本情况',
       items: [
-        { label: '全量人员', path: 'basic.totalWcn' },
-        { label: '生活在本地', path: 'basic.local' },
+        {
+          label: '在校生',
+          path: 'basic.student',
+          notes: [
+            { label: '失学辍学', path: 'basic.dropout' },
+            { label: '已劝返', path: 'basic.returned' },
+          ],
+        },
+        { label: '非在校生', path: 'basic.nonStudent' },
         { label: '本地前科人员', path: 'basic.localCrime' },
-        { label: '本地在校生', path: 'basic.localStudent' },
+        { label: '严重不良未成年人', path: 'basic.serious' },
+        { label: '观护生', path: 'basic.care', notes: [{ label: '累计', path: 'basic.careTotal' }] },
+        {
+          label: '专门学校学生',
+          path: 'basic.specialSchool',
+          notes: [{ label: '累计', path: 'basic.specialSchoolTotal' }],
+        },
       ],
     },
     {
@@ -52,17 +65,6 @@ const groupsByDim = {
   sex: [
     {
       no: '1',
-      title: '基础情况',
-      items: [
-        { label: '关注人员', path: 'preventionSexual.total' },
-        { label: '性侵受害人', path: 'preventionSexual.victim' },
-        { label: '性侵行为人', path: 'preventionSexual.offender' },
-        { label: '高风险恋爱', path: 'preventionSexual.highRiskLove' },
-        { label: '其他', path: 'preventionSexual.other' },
-      ],
-    },
-    {
-      no: '2',
       title: '识侵防侵宣教',
       items: [
         { label: '总人次', path: 'preventionSexual.eduTotal' },
@@ -71,7 +73,7 @@ const groupsByDim = {
       ],
     },
     {
-      no: '3',
+      no: '2',
       title: '预警情况',
       items: [
         pair('preventionSexual.warn.0', '旅馆混住登记', 'w', 'd'),
@@ -80,11 +82,21 @@ const groupsByDim = {
       ],
     },
     {
-      no: '4',
+      no: '3',
       title: '管控重点人员',
+      cols: 2,
       items: [
         { label: '约谈异常交往', path: 'preventionSexual.keyTalk' },
         { label: '预警线索处置', path: 'preventionSexual.keyClue' },
+        { label: '约谈可疑校外人员数', path: 'preventionSexual.suspectTalk' },
+      ],
+    },
+    {
+      no: '4',
+      title: '协同处置情况',
+      items: [
+        { label: '月内数量', path: 'preventionSexual.joint.month' },
+        { label: '累计数量', path: 'preventionSexual.joint.total' },
       ],
     },
   ],
@@ -93,39 +105,37 @@ const groupsByDim = {
       no: '1',
       title: '基础情况',
       items: [
-        { label: '关注人员', path: 'crime.total' },
-        { label: '前科人员', path: 'crime.previous' },
-        { label: '盗窃', path: 'crime.theft' },
-        { label: '打架', path: 'crime.fight' },
-        { label: '吸毒', path: 'crime.drugs' },
-        { label: '卖淫嫖娼', path: 'crime.prostitution' },
-        { label: '闲散人员', path: 'crime.idle' },
         { label: '失学辍学', path: 'crime.dropout' },
+        { label: '初中毕业闲散', path: 'crime.idle' },
+        { label: '前科人员', path: 'crime.previous' },
       ],
     },
     {
       no: '2',
-      title: '警示教育帮扶',
+      title: '管控干预情况',
+      items: [
+        pair('crime.warn.0', '异常聚集', 'w', 'd'),
+        pair('crime.warn.1', '频繁出入娱乐场所', 'w', 'd'),
+        pair('crime.warn.2', '深夜前科同行', 'w', 'd'),
+        {
+          label: '联动管控校外闲散人员',
+          pairs: [
+            { label: '第一次', path: 'crime.link.first' },
+            { label: '第二次', path: 'crime.link.second' },
+            { label: '第三次', path: 'crime.link.third' },
+          ],
+        },
+      ],
+    },
+    {
+      no: '3',
+      title: '矫治帮扶情况',
       items: [
         { label: '观护帮教', path: 'crime.help.care' },
         { label: '控辍保学', path: 'crime.help.back' },
         { label: '回访帮扶', path: 'crime.help.revisit' },
         { label: '专门学校', path: 'crime.help.school' },
       ],
-    },
-    {
-      no: '3',
-      title: '预警管控情况',
-      items: [
-        pair('crime.warn.0', '异常聚集', 'w', 'd'),
-        pair('crime.warn.1', '频繁出入娱乐场所', 'w', 'd'),
-        pair('crime.warn.2', '深夜前科同行', 'w', 'd'),
-      ],
-    },
-    {
-      no: '4',
-      title: '常态管控措施',
-      items: [{ label: '日常走访', path: 'crime.visits' }],
     },
   ],
   sui: [
@@ -155,12 +165,16 @@ const groupsByDim = {
       items: [
         pair('suicide.warnVisit', '异常就诊预警', 'w', 'd'),
         { label: '排摸联动处置', path: 'suicide.jointDisp' },
+        { label: '日常走访', path: 'suicide.visits' },
       ],
     },
     {
       no: '4',
-      title: '常态管控措施',
-      items: [{ label: '日常走访', path: 'suicide.visits' }],
+      title: '协同处置情况',
+      items: [
+        { label: '月内数量', path: 'suicide.joint.month' },
+        { label: '累计数量', path: 'suicide.joint.total' },
+      ],
     },
   ],
   other: [
@@ -197,7 +211,9 @@ const SOURCE_GROUP_TITLE = {
 const groups = computed(() =>
   (groupsByDim[dim.value] ?? groupsByDim.all).map((group) => {
     const items = group.items.map((item) => {
-      const paths = item.pairs ? item.pairs.map((p) => p.path) : [item.path]
+      const paths = item.pairs
+        ? item.pairs.map((p) => p.path)
+        : [item.path, ...(item.notes?.map((note) => note.path) ?? [])]
       const sources = paths.map((path) => metricSource(path))
       const summary = summarizeSources(sources)
       const pairSources = item.pairs
@@ -254,6 +270,7 @@ const chipTitle = (group, item) => {
   return SOURCE_ITEM_TITLE[item.source] ?? '同一单元格内两项数值的数据来源不同'
 }
 const colsFor = (group) => {
+  if (group.cols) return group.cols
   if (group.items.some((item) => item.pairs)) return 1
   const n = group.items.length
   if (n <= 3) return n
@@ -293,12 +310,26 @@ const colsFor = (group) => {
             <i v-if="group.no" class="no">{{ group.no }}.</i><span>{{ group.title }}</span>
             <span class="data-tag" :class="group.source" :title="sourceTitle(group)">{{ sourceLabel(group) }}</span>
           </div>
-          <div class="kpi-items" :style="{ gridTemplateColumns: `repeat(${colsFor(group)}, minmax(0, 1fr))` }">
+          <div
+            class="kpi-items"
+            :class="{
+              dense:
+                (group.items.some((item) => item.pairs) && group.items.length > 3) ||
+                group.items.some((item) => item.notes),
+            }"
+            :style="{ gridTemplateColumns: `repeat(${colsFor(group)}, minmax(0, 1fr))` }"
+          >
             <div
               v-for="item in group.items"
               :key="item.label"
               class="kpi-chip"
-              :class="chipClass(group, item)"
+              :class="[
+                chipClass(group, item),
+                {
+                  'has-notes': item.notes,
+                  row: !item.pairs && group.items.some((other) => other.pairs),
+                },
+              ]"
               :title="chipTitle(group, item)"
             >
               <span class="lb">{{ item.label }}</span>
@@ -307,7 +338,14 @@ const colsFor = (group) => {
                   <i>{{ p.label }}</i><Metric class="v" :path="p.path" />
                 </span>
               </span>
-              <Metric v-else class="v" :path="item.path" />
+              <template v-else>
+                <Metric class="v" :path="item.path" />
+                <span v-if="item.notes" class="kpi-notes">
+                  <span v-for="note in item.notes" :key="note.path" class="kpi-note">
+                    <i>{{ note.label }}</i><Metric :path="note.path" />
+                  </span>
+                </span>
+              </template>
             </div>
           </div>
         </div>

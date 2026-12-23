@@ -6,7 +6,7 @@ import { dashboardData } from '../src/data/metrics.js'
 
 const now = Date.UTC(2026, 8, 22, 6)
 
-test('65 个指标均可打开对应明细', () => {
+test('64 个指标均可打开对应明细', () => {
   const paths = []
   function visit(path, value) {
     if (typeof value === 'number') {
@@ -21,7 +21,7 @@ test('65 个指标均可打开对应明细', () => {
   for (const [key, group] of Object.entries(dashboardData)) {
     if (key !== 'trend') visit(key, group)
   }
-  assert.equal(paths.length, 65)
+  assert.equal(paths.length, 64)
   assert.equal(detailFor('crime.warn.99.w'), null)
 })
 
@@ -48,9 +48,9 @@ test('模拟推送遵循当前筛选，预警可跳转到事件明细', () => {
 })
 
 test('明细按页生成，组合筛选可重现，支持空结果', () => {
-  const detail = detailFor('basic.local')
+  const detail = detailFor('basic.student')
   const first = detailRows(detail, 1, {})
-  assert.equal(first.total, 22398)
+  assert.equal(first.total, 33478)
   assert.equal(first.rows.length, 10)
   assert.notDeepEqual(first.rows, detailRows(detail, 2, {}).rows)
   assert.deepEqual(first, detailRows(detail, 1, {}))

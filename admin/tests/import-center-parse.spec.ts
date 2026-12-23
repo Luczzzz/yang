@@ -28,33 +28,33 @@ test('基础数据模板包含固定工作表、表头与全部可维护项目�
 })
 
 test('基础数据下载表只预填已保存值，未保存字段数值留空', () => {
-  const workbook = buildScreenDataWorkbook({ 'basic.totalWcn': 301234 })
+  const workbook = buildScreenDataWorkbook({ 'basic.student': 301234 })
   const rows = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[SCREEN_DATA_SHEET], {
     header: 1,
     raw: true,
     defval: ''
   })
-  const totalRow = rows.find((row) => row[0] === 'basic.totalWcn')
-  const localRow = rows.find((row) => row[0] === 'basic.local')
+  const totalRow = rows.find((row) => row[0] === 'basic.student')
+  const localRow = rows.find((row) => row[0] === 'basic.nonStudent')
   assert.equal(totalRow?.[2], 301234)
   assert.equal(localRow?.[2], '')
   const parsed = parseScreenDataRows(rows)
   assert.equal(parsed.preview.summary.errors, 0)
   assert.equal(parsed.preview.summary.total, 1)
-  assert.deepEqual(parsed.rows, [{ key: 'basic.totalWcn', value: 301234, rowNumber: 2 }])
+  assert.deepEqual(parsed.rows, [{ key: 'basic.student', value: 301234, rowNumber: 2 }])
 })
 
 test('基础数据表格解析实际有值行并保留真实行号，名称仅作提示', () => {
   const edited = parseScreenDataRows([
     ['项目编号', '项目名称', '数值'],
-    ['basic.totalWcn', '故意写错的提示名称', '300001'],
-    ['analytics.all.growth.current.0', '', 1021]
+    ['basic.student', '故意写错的提示名称', '300001'],
+    ['analytics.sex.case.current.0', '', 1021]
   ])
   assert.equal(edited.preview.summary.errors, 0)
   assert.equal(edited.preview.summary.total, 2)
   assert.deepEqual(edited.rows, [
-    { key: 'basic.totalWcn', value: 300001, rowNumber: 2 },
-    { key: 'analytics.all.growth.current.0', value: 1021, rowNumber: 3 }
+    { key: 'basic.student', value: 300001, rowNumber: 2 },
+    { key: 'analytics.sex.case.current.0', value: 1021, rowNumber: 3 }
   ])
   assert.equal(edited.preview.rows[0].label, screenFields[0].label)
   assert.equal(edited.preview.rows[0].row, 2)
@@ -65,14 +65,14 @@ test('基础数据有效项目数值留空的行跳过，只预览实际有值�
   const parsed = parseScreenDataRows([
     ['说明', '', ''],
     ['项目编号', '项目名称', '数值'],
-    ['basic.totalWcn', '全量人员', ''],
-    ['basic.local', '生活在本地', 23000],
-    ['basic.localStudent', '本地在校生', '   '],
-    ['analytics.all.growth.current.0', '趋势值', '1021']
+    ['basic.student', '全量人员', ''],
+    ['basic.nonStudent', '生活在本地', 23000],
+    ['basic.care', '本地在校生', '   '],
+    ['analytics.sex.case.current.0', '趋势值', '1021']
   ])
   assert.deepEqual(parsed.rows, [
-    { key: 'basic.local', value: 23000, rowNumber: 4 },
-    { key: 'analytics.all.growth.current.0', value: 1021, rowNumber: 6 }
+    { key: 'basic.nonStudent', value: 23000, rowNumber: 4 },
+    { key: 'analytics.sex.case.current.0', value: 1021, rowNumber: 6 }
   ])
   assert.equal(parsed.preview.summary.total, 2)
   assert.equal(parsed.preview.summary.errors, 0)
@@ -91,8 +91,8 @@ test('基础数据数值留空仍校验未知项目，全空时明确报错', ()
   assert.throws(
     () => parseScreenDataRows([
       ['项目编号', '项目名称', '数值'],
-      ['basic.totalWcn', '全量人员', ''],
-      ['basic.local', '生活在本地', '']
+      ['basic.student', '全量人员', ''],
+      ['basic.nonStudent', '生活在本地', '']
     ]),
     /没有数据行.*留空.*不更新/
   )
@@ -101,12 +101,12 @@ test('基础数据数值留空仍校验未知项目，全空时明确报错', ()
 test('基础数据表格拒绝未知项目、重复项目与非法数值', () => {
   const parsed = parseScreenDataRows([
     ['项目编号', '项目名称', '数值'],
-    ['basic.totalWcn', '全量人员', 300000],
-    ['basic.totalWcn', '全量人员', 300001],
+    ['basic.student', '全量人员', 300000],
+    ['basic.student', '全量人员', 300001],
     ['preventionSexual.total', '自动统计项目', 10],
     ['map.points.0.lat', '纬度', 95],
     ['map.points.0.lng', '经度', 'abc'],
-    ['analytics.all.growth.current.0', '趋势值', 12.5]
+    ['analytics.sex.case.current.0', '趋势值', 12.5]
   ])
   assert.equal(parsed.preview.summary.total, 6)
   assert.equal(parsed.preview.summary.errors, 5)
@@ -125,7 +125,7 @@ test('基础数据读取只接受“基础数据”工作表并可完整回读�
     wrong,
     XLSX.utils.aoa_to_sheet([
       ['项目编号', '项目名称', '数值'],
-      ['basic.totalWcn', '全量人员', 1]
+      ['basic.student', '全量人员', 1]
     ]),
     'Sheet1'
   )
@@ -134,7 +134,7 @@ test('基础数据读取只接受“基础数据”工作表并可完整回读�
     () => readScreenDataWorkbook(new File([wrongBuffer], '错误工作表.xlsx')),
     /缺少工作表“基础数据”/
   )
-  const goodBuffer = XLSX.write(buildScreenDataWorkbook({ 'basic.totalWcn': 301234 }), {
+  const goodBuffer = XLSX.write(buildScreenDataWorkbook({ 'basic.student': 301234 }), {
     type: 'array',
     bookType: 'xlsx'
   })
@@ -143,7 +143,7 @@ test('基础数据读取只接受“基础数据”工作表并可完整回读�
   const parsed = parseScreenDataRows(rows)
   assert.equal(parsed.preview.summary.total, 1)
   assert.equal(parsed.preview.summary.errors, 0)
-  assert.deepEqual(parsed.rows, [{ key: 'basic.totalWcn', value: 301234, rowNumber: 2 }])
+  assert.deepEqual(parsed.rows, [{ key: 'basic.student', value: 301234, rowNumber: 2 }])
 })
 
 test('基础数据表格缺少表头或没有数据行时明确报错', () => {

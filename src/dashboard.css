@@ -454,6 +454,78 @@ body {
 .kpi-chip .pvi .v {
   font-size: 19px;
 }
+.kpi-chip .kpi-notes {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: -1px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: #7f9fba;
+}
+.kpi-chip .kpi-note {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  white-space: nowrap;
+}
+.kpi-chip .kpi-note i {
+  font-style: normal;
+}
+.kpi-chip .kpi-note .v {
+  font-family: var(--num);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #a9d8f5;
+  text-shadow: none;
+}
+.kpi-chip.row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+}
+.kpi-chip.row .lb {
+  font-size: 13px;
+}
+.kpi-chip.row .v {
+  font-size: 19px;
+}
+.kpi-chip.has-notes {
+  gap: 1px;
+  padding: 3px 4px 4px;
+}
+.kpi-chip.has-notes .lb {
+  font-size: 11.5px;
+}
+.kpi-chip.has-notes .v {
+  font-size: 20px;
+  line-height: 1.05;
+}
+.kpi-chip.has-notes .kpi-notes {
+  margin-top: 0;
+  font-size: 10px;
+  line-height: 1.1;
+}
+.kpi-chip.has-notes .kpi-note .v {
+  font-size: 11px;
+  line-height: 1.1;
+}
+.kpi-items.dense .kpi-chip:not(.pair) .lb {
+  font-size: 11.5px;
+}
+.kpi-items.dense .kpi-chip:not(.pair) .v {
+  font-size: 20px;
+  line-height: 1.05;
+}
+.kpi-items.dense {
+  gap: 3px;
+}
+.kpi-items.dense .kpi-chip.pair {
+  padding: 2px 10px;
+}
 /* 右侧趋势图面板 */
 .charts-pane {
   gap: 10px;

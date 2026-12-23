@@ -39,22 +39,22 @@ test('基础数据字段按组完整划分，有效值合并目录默认值与�
     screenFields.length
   )
   assert.ok(groups.every((group) => group.fields.every((field) => field.group === group.group)))
-  assert.ok(groups.some((group) => group.group === '基础情况'))
+  assert.ok(groups.some((group) => group.group === '基本情况'))
   assert.ok(groups.some((group) => group.group === '地图点位'))
-  const defaults = screenFields.find((field) => field.key === 'basic.local')!
+  const defaults = screenFields.find((field) => field.key === 'basic.nonStudent')!
   const effective = effectiveScreenValues({
-    values: { 'basic.totalWcn': 42 },
+    values: { 'basic.student': 42 },
     updatedAt: '2026-12-19 10:00',
     updatedBy: { id: 'admin-1', name: '平台管理员' },
     batches: []
   })
-  assert.equal(effective['basic.totalWcn'], 42)
-  assert.equal(effective['basic.local'], defaults.value)
+  assert.equal(effective['basic.student'], 42)
+  assert.equal(effective['basic.nonStudent'], defaults.value)
   assert.equal(Object.keys(effective).length, screenFields.length)
   const rows = screenRowsFromValues(effective)
   assert.equal(rows.length, screenFields.length)
-  assert.deepEqual(rows.find((row) => row.key === 'basic.totalWcn'), {
-    key: 'basic.totalWcn',
+  assert.deepEqual(rows.find((row) => row.key === 'basic.student'), {
+    key: 'basic.student',
     value: 42
   })
 })
@@ -63,33 +63,33 @@ test('基础数据保存只发送已修改项目，冲突刷新后未改项目�
   const base = effectiveScreenValues(undefined)
   const draft = {
     ...base,
-    'basic.totalWcn': 300000,
-    'basic.local': 23000
+    'basic.student': 300000,
+    'basic.nonStudent': 23000
   }
   assert.deepEqual(
     dirtyScreenRows(draft, base).map((row) => row.key),
-    ['basic.totalWcn', 'basic.local']
+    ['basic.student', 'basic.nonStudent']
   )
 
   // 其他管理员修改了未碰过的字段：刷新后草稿中的未改字段跟随最新基线，不计入待保存。
-  const remoteBase = { ...base, 'basic.other': 999 }
+  const remoteBase = { ...base, 'basic.specialSchool': 999 }
   const merged = mergeScreenBaselineRefresh(draft, base, remoteBase)
-  assert.equal(merged.draft['basic.other'], 999)
-  assert.equal(merged.draft['basic.totalWcn'], 300000)
-  assert.equal(merged.base['basic.other'], 999)
+  assert.equal(merged.draft['basic.specialSchool'], 999)
+  assert.equal(merged.draft['basic.student'], 300000)
+  assert.equal(merged.base['basic.specialSchool'], 999)
   assert.deepEqual(
     dirtyScreenRows(merged.draft, merged.base).map((row) => row.key),
-    ['basic.totalWcn', 'basic.local']
+    ['basic.student', 'basic.nonStudent']
   )
 
   // 冲突字段恰好也是自己改过的字段：保留自己的草稿，仍只提交自己改过的项目。
-  const remoteOverlap = { ...base, 'basic.local': 24000 }
+  const remoteOverlap = { ...base, 'basic.nonStudent': 24000 }
   const mergedOverlap = mergeScreenBaselineRefresh(draft, base, remoteOverlap)
-  assert.equal(mergedOverlap.draft['basic.local'], 23000)
-  assert.equal(mergedOverlap.base['basic.local'], 24000)
+  assert.equal(mergedOverlap.draft['basic.nonStudent'], 23000)
+  assert.equal(mergedOverlap.base['basic.nonStudent'], 24000)
   assert.deepEqual(
     dirtyScreenRows(mergedOverlap.draft, mergedOverlap.base).map((row) => row.key),
-    ['basic.totalWcn', 'basic.local']
+    ['basic.student', 'basic.nonStudent']
   )
 })
 
@@ -105,7 +105,7 @@ test('normalizeBootstrap 缺省或非管理员时返回空基础数据状态', (
     rawBootstrap(
       {
         screenData: {
-          values: { 'basic.totalWcn': 1 },
+          values: { 'basic.student': 1 },
           updatedAt: '2026-12-19 10:00',
           updatedBy: { id: 'admin-1', name: '平台管理员' },
           batches: []
@@ -119,7 +119,7 @@ test('normalizeBootstrap 缺省或非管理员时返回空基础数据状态', (
 
 test('normalizeBootstrap 保留管理员基础数据值、修改信息与导入批次', () => {
   const screenData = {
-    values: { 'basic.totalWcn': 300000, 'analytics.all.growth.current.0': 1021 },
+    values: { 'basic.student': 300000, 'analytics.sex.case.current.0': 1021 },
     updatedAt: '2026-12-19 10:00',
     updatedBy: { id: 'admin-1', name: '平台管理员' },
     batches: [
@@ -157,7 +157,7 @@ test('normalizeBootstrap 过滤格式错误的基础数据值与批次', () => {
   const normalized = normalizeBootstrap(
     rawBootstrap({
       screenData: {
-        values: { 'basic.totalWcn': 12, bad: 'x', nan: null },
+        values: { 'basic.student': 12, bad: 'x', nan: null },
         updatedAt: 42,
         updatedBy: { id: 'admin-1' },
         batches: [
@@ -177,7 +177,7 @@ test('normalizeBootstrap 过滤格式错误的基础数据值与批次', () => {
     })
   )
   assert.deepEqual(normalized.screenData, {
-    values: { 'basic.totalWcn': 12 },
+    values: { 'basic.student': 12 },
     updatedAt: '',
     updatedBy: null,
     batches: []

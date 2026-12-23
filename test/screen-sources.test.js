@@ -15,7 +15,7 @@ const overview = {
   visits: { byCategory: {} },
   manualData: {
     values: {
-      'basic.totalWcn': 310000,
+      'basic.student': 310000,
       'preventionSexual.warn.0.w': 11,
       'preventionSexual.warn.0.d': 9,
       'crime.total': 999,
@@ -26,9 +26,9 @@ const overview = {
 
 test('liveMetrics 优先自动业务，其次人工维护，最后静态演示', () => {
   assert.deepEqual(resolveMetric('crime.total', overview), { value: 7, source: 'shared' })
-  assert.deepEqual(resolveMetric('basic.totalWcn', overview), { value: 310000, source: 'manual' })
-  assert.deepEqual(resolveMetric('basic.local', overview), {
-    value: dashboardData.basic.local,
+  assert.deepEqual(resolveMetric('basic.student', overview), { value: 310000, source: 'manual' })
+  assert.deepEqual(resolveMetric('basic.nonStudent', overview), {
+    value: dashboardData.basic.nonStudent,
     source: 'demo',
   })
   assert.deepEqual(resolveMetric('crime.total', { ...overview, people: { byTag: {} } }), {
@@ -42,18 +42,18 @@ test('liveMetrics 优先自动业务，其次人工维护，最后静态演示',
 
 test('没有 manualData 时保持明确演示模式', () => {
   const noManual = { ...overview, manualData: null }
-  assert.deepEqual(resolveMetric('basic.totalWcn', noManual), {
-    value: dashboardData.basic.totalWcn,
+  assert.deepEqual(resolveMetric('basic.student', noManual), {
+    value: dashboardData.basic.student,
     source: 'demo',
   })
-  assert.equal(metricSource('basic.totalWcn', noManual), 'demo')
+  assert.equal(metricSource('basic.student', noManual), 'demo')
 })
 
 test('默认从 screenState.overview 读取人工维护数据', () => {
   const previous = screenState.overview
   try {
     screenState.overview = overview
-    assert.deepEqual(resolveMetric('basic.totalWcn'), { value: 310000, source: 'manual' })
+    assert.deepEqual(resolveMetric('basic.student'), { value: 310000, source: 'manual' })
   } finally {
     screenState.overview = previous
   }

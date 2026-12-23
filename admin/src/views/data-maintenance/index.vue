@@ -28,7 +28,6 @@
     'preventionSexual.eduTotal': '防性侵宣教总人次',
     'suicide.activities': '防自杀宣教活动场次',
     'suicide.participants': '防自杀宣教覆盖人次',
-    'crime.visits': '防犯罪走访次数',
     'suicide.visits': '防自杀走访次数'
   }
   const automaticHints = automaticScreenKeys.map((key) => ({

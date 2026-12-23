@@ -5,7 +5,7 @@
  *   - 人员：重点人员按关注标签去重计数（一人多标签分别计入各标签）
  *   - 宣教活动：场次数与覆盖人次（同一人参加两场记两人次）
  *   - 走访：走访记录次数
- *   - 预警：流水列表、近 1 小时条数、待处置条数
+ *   - 预警：流水列表、近 7 日条数、待处置条数
  * 后台没有全量人口、旧细分口径、历史快照与地图坐标，这些继续使用静态演示数据。
  *
  * 请求约定：
@@ -33,14 +33,14 @@
  *       "count": 18,                                          // 走访记录次数
  *       "byCategory": { "防犯罪": 6, "防自杀": 3 }
  *     },
- *     "alerts": { "total": 19, "lastHour": 4, "pending": 7 }
+ *     "alerts": { "total": 19, "lastHour": 4, "last7Days": 12, "pending": 7 }
  *   }
  *
  *   GET /api/screen/alerts
  *   {
  *     "generatedAt": "2026-04-06T03:00:00.000Z",
  *     "demo": true,
- *     "total": 19, "lastHour": 4, "pending": 7,
+ *     "total": 19, "lastHour": 4, "last7Days": 12, "pending": 7,
  *     "alerts": [
  *       {
  *         "id": "YJ-1", "no": "YJ-202609-0001",
@@ -187,6 +187,7 @@ function visitCounts(value) {
   return out
 }
 const ALERT_TIME_KEYS = ['lastHour', 'recentHour', 'recent1h', 'last1h', 'hour', 'hourly', 'hourCount']
+const ALERT_WEEK_KEYS = ['last7Days', 'recent7d', 'recent7Days', 'last7d', 'week', 'weekly', 'weekCount', 'sevenDay']
 const ALERT_PENDING_KEYS = ['pending', 'todo', 'pendingCount', 'unhandled', 'open']
 
 /* 人工维护大屏数据：仅保留有限数值，自动业务统计字段永远不能由人工值覆盖 */
@@ -248,6 +249,7 @@ export function normalizeOverview(input) {
     alerts: {
       total: countOf(pick(alertObj, 'total', 'count', 'all')),
       lastHour: countOf(pick(alertObj, ...ALERT_TIME_KEYS)),
+      last7Days: countOf(pick(alertObj, ...ALERT_WEEK_KEYS)),
       pending: countOf(pick(alertObj, ...ALERT_PENDING_KEYS)),
     },
     manualData: normalizeManualData(pick(raw, 'manualData')),
@@ -305,6 +307,7 @@ export function normalizeAlerts(input) {
     demo: meta.demo !== false,
     total: countOf(pick(meta, 'total', 'count')),
     lastHour: countOf(pick(meta, ...ALERT_TIME_KEYS)),
+    last7Days: countOf(pick(meta, ...ALERT_WEEK_KEYS)),
     pending: countOf(pick(meta, ...ALERT_PENDING_KEYS)),
     alerts,
   }

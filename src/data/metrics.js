@@ -1,22 +1,18 @@
 export const dashboardData = {
   basic: {
-    totalWcn: 293368,
-    local: 22398,
-    localStudent: 22213,
-    localNonStudent: 185,
-    other: 290970,
+    student: 33478,
+    dropout: 42,
+    returned: 2,
+    nonStudent: 0,
     localCrime: 298,
-    localHousehold: 256,
-    inflow: 42,
-    crimeStudent: 198,
-    crimeNonStudent: 100,
+    serious: 124,
+    care: 10,
+    careTotal: 12,
+    specialSchool: 0,
+    specialSchoolTotal: 0,
   },
   preventionSexual: {
     total: 791,
-    victim: 235,
-    offender: 156,
-    highRiskLove: 234,
-    other: 134,
     eduTotal: 2298,
     eduFemale: 1198,
     eduMale: 999,
@@ -27,23 +23,21 @@ export const dashboardData = {
     ],
     keyTalk: 15,
     keyClue: 21,
+    suspectTalk: 0,
+    joint: { month: 0, total: 0 },
   },
   crime: {
     total: 376,
-    previous: 356,
-    theft: 234,
-    fight: 34,
-    drugs: 33,
-    prostitution: 23,
-    idle: 8,
     dropout: 6,
+    idle: 8,
+    previous: 356,
     help: { care: 365, back: 2, revisit: 9, school: 1 },
     warn: [
       { name: '异常聚集', w: 8, d: 6 },
       { name: '频繁出入娱乐场所', w: 8, d: 6 },
       { name: '深夜前科同行', w: 6, d: 6 },
     ],
-    visits: 1286,
+    link: { first: 0, second: 0, third: 0 },
   },
   suicide: {
     total: 123,
@@ -57,6 +51,7 @@ export const dashboardData = {
     warnVisit: { w: 6, d: 6 },
     jointDisp: 4,
     visits: 268,
+    joint: { month: 0, total: 0 },
   },
   /* 其他：入所监测 + 流入/出圈/本区预警 */
   other: {
@@ -68,32 +63,19 @@ export const dashboardData = {
       { name: '本区预警', w: 7, d: 6 },
     ],
   },
-  trend: {
-    months: ['1月', '2月', '3月', '4月', '5月', '6月'],
-    sexual: [150, 225, 185, 300, 262, 362],
-    suicide: [118, 175, 238, 205, 298, 338],
-    crime: [78, 132, 108, 186, 158, 218],
-    visits: [56, 72, 64, 88, 80, 102, 92, 116, 108, 124, 118, 136],
-  },
 }
 
 export const TIP_MAP = {
-  totalWcn: [
-    '全量WCN',
-    '全量WCN指：',
-    ['户籍在松阳', '暂住登记在松阳', '学籍在松阳', '对接的全省盗窃类前科WCN'],
-  ],
-  local: [
-    '生活在本地（含就读）',
-    '生活在本地（含就读）指：',
-    ['户籍在松阳', '暂住登记在松阳', '学籍在松阳的WCN'],
+  student: [
+    '在校生',
+    '在校生指：',
+    ['学籍在松阳的未成年学生'],
   ],
   localCrime: [
-    '生活在本地前科（含就读）',
-    '生活在本地前科（含就读）指：',
+    '本地前科人员',
+    '本地前科人员指：',
     ['户籍在松阳的前科WCN', '暂住登记在松阳的前科WCN', '学籍在松阳的前科WCN'],
   ],
-  crimeStudent: ['在校生', '在校生指学籍在松阳的前科在校生', null],
 }
 
 export function metricValue(path) {

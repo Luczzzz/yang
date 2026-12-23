@@ -31,7 +31,7 @@ export function emptyScreenData(): ScreenDataState {
 export const automaticScreenKeys = [
   'preventionSexual.total', 'crime.total', 'suicide.total',
   'preventionSexual.eduTotal', 'suicide.activities', 'suicide.participants',
-  'crime.visits', 'suicide.visits'
+  'suicide.visits'
 ] as const
 
 const fields: ScreenField[] = []
@@ -41,30 +41,32 @@ function count(group: string, key: string, label: string, value: number) {
 function counts(group: string, prefix: string, entries: [string, string, number][]) {
   for (const [key, label, value] of entries) count(group, `${prefix}.${key}`, label, value)
 }
-counts('基础情况', 'basic', [
-  ['totalWcn', '全量人员', 293368], ['local', '生活在本地', 22398],
-  ['localStudent', '本地在校生', 22213], ['localNonStudent', '本地非在校生', 185],
-  ['other', '其他人员', 290970], ['localCrime', '本地前科人员', 298],
-  ['localHousehold', '本地户籍前科人员', 256], ['inflow', '流入前科人员', 42],
-  ['crimeStudent', '前科在校生', 198], ['crimeNonStudent', '前科非在校生', 100]
+counts('基本情况', 'basic', [
+  ['student', '在校生', 33478], ['dropout', '失学辍学学生', 42], ['returned', '已劝返', 2],
+  ['nonStudent', '非在校生', 0], ['localCrime', '本地前科人员', 298],
+  ['serious', '严重不良未成年人', 124], ['care', '观护生', 10], ['careTotal', '观护生累计', 12],
+  ['specialSchool', '专门学校学生', 0], ['specialSchoolTotal', '专门学校学生累计', 0]
 ])
 counts('防性侵', 'preventionSexual', [
-  ['victim', '性侵受害人', 235], ['offender', '性侵行为人', 156],
-  ['highRiskLove', '高风险恋爱', 234], ['other', '其他关注', 134],
   ['eduFemale', '女学生宣教人次', 1198], ['eduMale', '男学生宣教人次', 999],
-  ['keyTalk', '约谈异常交往', 15], ['keyClue', '预警线索处置', 21]
+  ['keyTalk', '约谈异常交往', 15], ['keyClue', '预警线索处置', 21],
+  ['suspectTalk', '约谈可疑校外人员数', 0],
+  ['joint.month', '协同处置月内数量', 0], ['joint.total', '协同处置累计数量', 0]
 ])
 counts('防犯罪', 'crime', [
-  ['previous', '前科人员', 356], ['theft', '盗窃', 234], ['fight', '打架', 34],
-  ['drugs', '吸毒', 33], ['prostitution', '卖淫嫖娼', 23], ['idle', '闲散人员', 8],
-  ['dropout', '失学辍学', 6], ['help.care', '观护帮教', 365], ['help.back', '控辍保学', 2],
-  ['help.revisit', '回访帮扶', 9], ['help.school', '专门学校', 1]
+  ['dropout', '失学辍学', 6], ['idle', '初中毕业闲散', 8], ['previous', '前科人员', 356],
+  ['help.care', '观护帮教', 365], ['help.back', '控辍保学', 2],
+  ['help.revisit', '回访帮扶', 9], ['help.school', '专门学校', 1],
+  ['link.first', '联动管控校外闲散人员 · 第一次', 0],
+  ['link.second', '联动管控校外闲散人员 · 第二次', 0],
+  ['link.third', '联动管控校外闲散人员 · 第三次', 0]
 ])
 counts('防自杀', 'suicide', [
   ['education', '教育局报送', 98], ['health', '卫健数据分析', 35], ['police', '涉未自杀警情', 34],
   ['other', '其他渠道排摸', 23], ['support', '高风险学生帮扶', 364],
   ['warnVisit.w', '异常就诊预警数', 6], ['warnVisit.d', '异常就诊处置数', 6],
-  ['jointDisp', '排摸联动处置', 4]
+  ['jointDisp', '排摸联动处置', 4],
+  ['joint.month', '协同处置月内数量', 0], ['joint.total', '协同处置累计数量', 0]
 ])
 counts('其他', 'other', [['localIn', '本地入所', 46], ['baseIn', '底库入所', 18]])
 for (const [group, prefix, pairs] of [
@@ -79,14 +81,13 @@ for (const [group, prefix, pairs] of [
 }
 
 const trendDefaults: [string, string, number[][]][] = [
-  ['all', '全局概览', [[1020,1090,1140,1195,1248,1290],[890,945,992,1040,1085,1128],[31,40,46,53,61,66],[25,33,39,45,53,59],[25,31,37,43,50,57]]],
-  ['sex', '防性侵', [[88,121,149,178,214,235],[72,96,121,145,170,198],[12,15,17,19,22,23],[10,13,15,17,20,21],[10,12,14,16,18,20]]],
-  ['sui', '防自杀', [[78,89,98,107,115,123],[70,81,90,98,107,116],[2,3,4,4,5,6],[2,3,4,4,5,6],[1,2,2,3,4,5]]],
-  ['crime', '防犯罪', [[230,265,288,310,334,356],[205,232,255,275,297,318],[11,14,16,19,21,22],[8,10,12,14,16,18],[9,11,13,15,17,19]]],
-  ['other', '其他', [[28,32,35,39,43,46],[25,28,31,34,37,41],[6,8,9,11,13,15],[5,7,8,10,12,14],[5,6,8,9,11,13]]]
+  ['sex', '防性侵', [[12,18,15,22,19,26],[10,14,16,18,17,21],[18,22,20,24,21,16],[16,20,18,22,20,16],[15,18,19,21,20,19]]],
+  ['sui', '防自杀', [[8,12,10,15,13,18],[7,9,11,12,14,15],[14,17,15,18,13,9],[12,15,13,16,12,9],[13,15,16,17,14,12]]],
+  ['crime', '防犯罪', [[22,28,26,34,30,38],[20,24,26,28,31,33],[24,29,26,30,25,17],[20,25,22,27,23,16],[22,26,27,28,24,20]]],
+  ['other', '其他', [[10,13,11,15,12,14],[9,11,12,13,12,15],[8,11,9,12,10,7],[7,9,8,10,9,7],[8,10,10,11,9,8]]]
 ]
-const seriesKeys = ['growth.current', 'growth.previous', 'warn.warn', 'warn.handled', 'warn.previous']
-const seriesNames = ['本年人员', '上年人员', '本年预警', '已处置', '上年预警']
+const seriesKeys = ['case.current', 'case.previous', 'warn.warn', 'warn.handled', 'warn.previous']
+const seriesNames = ['本年案件', '上年案件', '本年预警', '已处置', '上年预警']
 for (const [dim, label, series] of trendDefaults) {
   series.forEach((values, s) => values.forEach((value, month) =>
     count(`历史趋势 · ${label}`, `analytics.${dim}.${seriesKeys[s]}.${month}`, `${month + 1}月 · ${seriesNames[s]}`, value)

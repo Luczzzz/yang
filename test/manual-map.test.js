@@ -22,7 +22,7 @@ test('有 manualData 时地图渲染固定展示点位并使用维护后的经�
     { category: points[0].category, label: points[0].label, lat: points[0].lat, lng: points[0].lng },
     { category: 'sex', label: '1 · 旅馆混住登记', lat: 28.9, lng: 119.9 },
   )
-  assert.equal(resolveMapPoints({ manualData: { values: { 'basic.local': 3000 } } }), null)
+  assert.equal(resolveMapPoints({ manualData: { values: { 'basic.nonStudent': 3000 } } }), null)
   /* 标签只来自固定 catalog，不接受人工输入 */
   assert.deepEqual(
     points.map((point) => point.label),

@@ -204,6 +204,7 @@
   "alerts": {
     "total": 13,
     "lastHour": 0,
+    "last7Days": 5,
     "pending": 5,
     "byCategory": {},
     "byLevel": {},
@@ -215,7 +216,7 @@
     "mergedIntoOther": 0
   },
   "tasks": { "total": 8, "byState": {}, "overdue": 0 },
-  "demoMetrics": ["basic.totalWcn", "…"]
+  "demoMetrics": ["basic.student", "…"]
 }
 ```
 
@@ -224,7 +225,7 @@
 - `people`：仅统计启用中的重点人员；`total`/`active` 为去重人数；`byTag` 按关注标签计数（一人多标签分别计入各标签）；`all`/`inactive` 供后台/大屏补充说明。
 - `activities`：`count`=宣教活动场次，`participants`=覆盖人次（同一人参加两场计两人次）。
 - `visits`：`count`=走访记录次数，`distinctPersons`=去重走访对象数，`byCategory` 为记录次数。
-- `alerts`：`total` 为全部预警条数（含合并子预警）；`lastHour` 为触发时间在近 60 分钟内的条数；`pending` 为仍需处理的条数：尚未有评估结论（待核实/待评估/身份无法确认）、需重新评估，或已形成任务但关联任务存在待分派/办理中/待审核；已合并子预警、无需形成任务、关联任务全部办结/撤销不计入 `pending`。
+- `alerts`：`total` 为全部预警条数（含合并子预警）；`lastHour` 为触发时间在近 60 分钟内的条数；`last7Days` 为触发时间在近 7×24 小时内的条数；`pending` 为仍需处理的条数：尚未有评估结论（待核实/待评估/身份无法确认）、需重新评估，或已形成任务但关联任务存在待分派/办理中/待审核；已合并子预警、无需形成任务、关联任务全部办结/撤销不计入 `pending`。
 - `demo: true` 表示共享投影本身仍为合成演示数据；`demoNotice.metrics` 列出无共享数据来源、继续使用静态演示数据的指标与历史趋势/地图坐标。
 - 大屏接口不返回人员姓名、人员编号、来源部门/来源记录号等身份与来源字段。
 
@@ -239,6 +240,7 @@
   "demoNotice": { "required": true, "reason": "…", "metrics": ["…"] },
   "total": 13,
   "lastHour": 0,
+  "last7Days": 5,
   "pending": 5,
   "alerts": [
     {

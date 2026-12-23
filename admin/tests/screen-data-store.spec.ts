@@ -36,13 +36,13 @@ function rawBootstrap(screenData: unknown, revision = 7) {
 test('store 应用、命令更新与清空基础数据状态', async () => {
   let commandBody: any = null
   const screenData = {
-    values: { 'basic.totalWcn': 310000 },
+    values: { 'basic.student': 310000 },
     updatedAt: '2026-12-19 10:00',
     updatedBy: { id: 'admin-1', name: '平台管理员' },
     batches: []
   }
   const updatedScreenData = {
-    values: { 'basic.totalWcn': 320000 },
+    values: { 'basic.student': 320000 },
     updatedAt: '2026-12-19 10:05',
     updatedBy: { id: 'admin-1', name: '平台管理员' },
     batches: [
@@ -80,32 +80,32 @@ test('store 应用、命令更新与清空基础数据状态', async () => {
   assert.deepEqual(store.screenData, emptyScreenData())
 
   await store.load()
-  assert.deepEqual(store.screenData.values, { 'basic.totalWcn': 310000 })
+  assert.deepEqual(store.screenData.values, { 'basic.student': 310000 })
   assert.equal(store.screenData.updatedAt, '2026-12-19 10:00')
   assert.equal(store.screenData.updatedBy?.id, 'admin-1')
 
   store.beginEdit()
   const saved = await store.runCommand('saveScreenData', {
-    input: { rows: [{ key: 'basic.totalWcn', value: 320000 }] }
+    input: { rows: [{ key: 'basic.student', value: 320000 }] }
   })
   store.endEdit()
   assert.equal(saved, true)
   assert.equal(commandBody.name, 'saveScreenData')
-  assert.deepEqual(commandBody.args, { input: { rows: [{ key: 'basic.totalWcn', value: 320000 }] } })
+  assert.deepEqual(commandBody.args, { input: { rows: [{ key: 'basic.student', value: 320000 }] } })
   assert.equal(commandBody.expectedRevision, 7)
-  assert.deepEqual(store.screenData.values, { 'basic.totalWcn': 320000 })
+  assert.deepEqual(store.screenData.values, { 'basic.student': 320000 })
   assert.equal(store.screenData.batches.length, 1)
   assert.equal(store.revision, 8)
 
   const imported = await store.runCommand(
     'importScreenData',
-    { input: { rows: [{ key: 'basic.totalWcn', value: 330000 }], fileName: '基础数据.xlsx' } },
+    { input: { rows: [{ key: 'basic.student', value: 330000 }], fileName: '基础数据.xlsx' } },
     { baseRevision: 8 }
   )
   assert.equal(imported, true)
   assert.equal(commandBody.name, 'importScreenData')
   assert.deepEqual(commandBody.args, {
-    input: { rows: [{ key: 'basic.totalWcn', value: 330000 }], fileName: '基础数据.xlsx' }
+    input: { rows: [{ key: 'basic.student', value: 330000 }], fileName: '基础数据.xlsx' }
   })
   assert.equal(commandBody.expectedRevision, 8)
 

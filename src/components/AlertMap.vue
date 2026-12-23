@@ -40,12 +40,13 @@ const pending = computed(() => {
   }
   return demoFiltered.value.filter((a) => a.status === '待处置').length
 })
-const hourly = computed(() => {
-  const cutoff = Date.now() - 3600000
+const WEEK_MS = 7 * 24 * 3600 * 1000
+const weekly = computed(() => {
+  const cutoff = Date.now() - WEEK_MS
   if (useShared.value) {
     const fromServer =
       dim.value === 'all'
-        ? (screenState.overview?.alerts.lastHour ?? screenState.alerts?.lastHour)
+        ? (screenState.overview?.alerts.last7Days ?? screenState.alerts?.last7Days)
         : null
     if (fromServer != null) return fromServer
     return rows.value.filter((a) => a.t && a.t.getTime() >= cutoff).length
@@ -132,8 +133,8 @@ onBeforeUnmount(() => {
     <div class="feed-wrap" id="feedPanel" :class="`feed-${dim}`">
       <div class="feed-stat">
         <div class="fs-item">
-          <span class="fs-lb">近1小时预警</span>
-          <span class="fs-v"><b id="mapWarnN">{{ hourly }}</b>条</span>
+          <span class="fs-lb">近7日预警</span>
+          <span class="fs-v"><b id="mapWarnN">{{ weekly }}</b>条</span>
         </div>
         <i class="vd"></i>
         <div class="fs-item">
@@ -153,7 +154,7 @@ onBeforeUnmount(() => {
           :class="useShared ? 'shared' : 'demo'"
           :title="
             useShared
-              ? '流水与近1小时/待处置数量来自共享演示环境 API，每 30 秒刷新'
+              ? '流水与近7日/待处置数量来自共享演示环境 API，每 30 秒刷新'
               : screenState.authRequired
                 ? '登录后查看共享数据（后台登录成功后返回大屏）；当前暂用合成演示流水，每 30 秒轮询自动刷新'
                 : '共享 API 不可用，流水为合成演示数据'
