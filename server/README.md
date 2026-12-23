@@ -52,6 +52,43 @@ npm run migrate / bootstrap / backup
 node scripts/restore-business.ts --file <备份.json>
 ```
 
+### 使用独立的 Docker 本地数据库
+
+没有本机 MySQL 时，可使用 `compose.local.yaml`。它创建本项目独立的数据库容器和持久化卷，端口仅绑定 `127.0.0.1`。先在 `server/.env` 中配置以下内容（数据库密码各自使用本机生成的随机值，文件权限设为 `0600`）：
+
+```dotenv
+NODE_ENV=development
+YM_HOST=127.0.0.1
+YM_PORT=8787
+YM_DB_HOST=127.0.0.1
+YM_DB_PORT=3306
+YM_DB_USER=yang_local
+YM_DB_PASSWORD=<本机生成的数据库密码>
+YM_DB_NAME=yangguang_mumiao
+YM_LOCAL_MYSQL_ROOT_PASSWORD=<另一个本机生成的随机密码>
+YM_DB_SSL_CA=/项目绝对路径/server/backups/mysql-local-ca.pem
+YM_COOKIE_SECURE=false
+YM_TRUST_PROXY=false
+YM_BACKUP_DIR=/项目绝对路径/server/backups
+YM_CREDENTIALS_FILE=/项目绝对路径/server/backups/local-credentials.txt
+```
+
+在仓库根目录执行：
+
+```sh
+mkdir -p server/backups
+chmod 700 server/backups
+chmod 600 server/.env
+docker compose --env-file server/.env -f server/compose.local.yaml up -d --wait
+docker cp yang-local-mysql-1:/var/lib/mysql/ca.pem server/backups/mysql-local-ca.pem
+npm run server:bootstrap       # 迁移、合成数据、24 个本地测试账号；重复执行保留已有数据和密码
+npm run server:dev             # 保持终端运行，API 监听 127.0.0.1:8787
+```
+
+另开终端运行 `cd admin && corepack pnpm dev`，访问 `http://localhost:3006/admin/#/login`。后台已将 `/api` 代理到本地 API，可用 `YM_API_TARGET` 覆盖。账号 `admin-1` 为平台管理员，可访问「问卷测评」；密码在本机 `server/backups/local-credentials.txt` 中对应账号那一行的第二列，字段以制表符分隔。此文件也包含其他角色的本地测试账号，与线上账号分别维护。
+
+数据库使用 TLS 校验，CA、环境文件和凭据文件均已被 Git 忽略。容器重启沿用持久化数据和密码；已有本机 MySQL 占用 `3306` 时，可在 `.env` 中调整 `YM_DB_PORT`。日后启动只需上述 `docker compose … up -d --wait`、`npm run server:dev` 和后台开发命令。
+
 ## 契约固定点
 
 - 统一命令端点：`POST /api/business/commands { name, args, expectedRevision }`。

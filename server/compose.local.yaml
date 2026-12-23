@@ -1,0 +1,25 @@
+# 本项目独立的本地测试数据库；凭据读取 server/.env，不连接共享演示服务器。
+name: yang-local
+
+services:
+  mysql:
+    image: mysql:8.4.3
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${YM_DB_PORT:-3306}:3306'
+    environment:
+      MYSQL_ROOT_PASSWORD: ${YM_LOCAL_MYSQL_ROOT_PASSWORD:?请在 server/.env 中设置本地 root 密码}
+      MYSQL_DATABASE: ${YM_DB_NAME:-yangguang_mumiao}
+      MYSQL_USER: ${YM_DB_USER:?请在 server/.env 中设置数据库账号}
+      MYSQL_PASSWORD: ${YM_DB_PASSWORD:?请在 server/.env 中设置数据库密码}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '--silent']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  mysql-data:

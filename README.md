@@ -85,10 +85,10 @@ npm --prefix mobile test
 
 - **生产/部署**：[deploy/nginx.yang.conf](deploy/nginx.yang.conf) 把 `/`（大屏）、`/admin/`（后台）、`/m/`（手机端）作为静态站点，把 `/api/` 反代到 `http://127.0.0.1:3210`，保证同源。浏览器必须与 API 同源，Cookie 才会随请求发送。
 - **手机端 Vite dev 代理**：`mobile/` 的开发服务器将 `/api` 默认代理到 `http://127.0.0.1:8787`（可用 `YM_API_TARGET` 覆盖），将 `/admin` 默认代理到后台开发服务器 `http://127.0.0.1:3006`（可用 `YM_ADMIN_TARGET` 覆盖）。因此手机端的 API 请求与管理员跳转均保持同源；本地 HTTP 联调仍需 `YM_COOKIE_SECURE=false`。
-- **Vite dev 代理当前未配置**：`admin/vite.config.ts` 只设置了 `server.port = 3006` 与 `strictPort`，没有 `server.proxy`；根 `vite.config.js` 只有 `base: './'` 和 Vue 插件。因此直接在 3006 端口启动后台时，其相对路径请求 `/api/*` 会命中 Vite 开发服务器而不是 API。
+- **后台 Vite dev 代理**：`admin/vite.config.ts` 将 `/api` 默认代理到 `http://127.0.0.1:8787`，可通过 `YM_API_TARGET` 覆盖。启动本地 API 后即可在 `http://localhost:3006/admin/` 登录；独立本地 MySQL 的 Docker 配置及初始化步骤见 [server/README.md](server/README.md#使用独立的-docker-本地数据库)。根 `vite.config.js` 尚未配置 API 代理。
 - 后台 HTTP 客户端（`admin/src/api/business.ts`）的 `baseURL` 取 `VITE_API_URL`，默认空（即相对路径 `/api/...`），并设置 `withCredentials: true`、写请求附带 `X-CSRF-Token`。
 - **服务端不提供 CORS 响应头**：跨源（例如后台 3006 直接请求 8787）不可用；`YM_ALLOWED_ORIGINS` 只放宽同源校验里的 `Origin` 判断，不会开启 CORS。不要把 `VITE_API_URL` 指向另一个端口或域进行本地联调。
-- 本地全栈联调推荐用本机 nginx 或任意同源反向代理把 `/api/` 转发到 `127.0.0.1:8787`（本地 HTTP 需设 `YM_COOKIE_SECURE=false`），或自行在**不提交**的本地 Vite 配置中添加 `server.proxy['/api'] = 'http://127.0.0.1:8787'`。
+- 本地后台和手机端联调使用各自的 Vite 代理，服务端设 `YM_COOKIE_SECURE=false`。需要大屏、后台和手机端在同一端口联动时，可用本机 nginx 或其他同源反向代理把 `/api/` 转发到 `127.0.0.1:8787`。
 - 大屏通过 `src/api/screen.js` 以 `credentials: 'same-origin'` 请求同源的 `GET /api/screen/overview` 与 `GET /api/screen/alerts`，每 30 秒轮询一次。**服务端这两个接口需要同源登录会话 Cookie（`ym_session`）**：需先在同一浏览器登录后台 `/admin/#/login`，登录后大屏在 30 秒轮询内自动切换到共享数据；未登录或会话过期时返回 `401`，大屏回退到静态合成演示数据，顶部状态胶囊显示「登录后查看共享数据」链接并跳转同源 `/admin/#/login?redirect=%2F`（分开部署可用 `VITE_ADMIN_LOGIN_URL` 覆盖）；登录成功后自动返回 `/` 大屏并开始刷新共享数据。
 
 ## 登录、会话与账号凭据

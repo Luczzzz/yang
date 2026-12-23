@@ -22,7 +22,10 @@ export default ({ mode }: { mode: string }) => {
     base: VITE_BASE_URL,
     server: {
       port: Number(VITE_PORT),
-      strictPort: true
+      strictPort: true,
+      proxy: {
+        '/api': { target: process.env.YM_API_TARGET || 'http://127.0.0.1:8787' }
+      }
     },
     // 路径别名
     resolve: {
