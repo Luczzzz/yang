@@ -19,6 +19,7 @@ const LIVE_METRICS = {
   'preventionSexual.total': (o) => o.people.byTag.sex,
   'crime.total': (o) => o.people.byTag.crime,
   'suicide.total': (o) => o.people.byTag.sui,
+  'other.total': (o) => o.people.byTag.other,
   /* 宣教活动覆盖人次（防性侵维度） */
   'preventionSexual.eduTotal': (o) => o.activities.byCategory.sex?.participants,
   /* 宣教活动场次与人次（防自杀维度） */
@@ -33,6 +34,7 @@ const LIVE_NOTES = {
   'preventionSexual.total': '重点人员按“防性侵”关注标签去重计数',
   'crime.total': '重点人员按“防犯罪”关注标签去重计数',
   'suicide.total': '重点人员按“防自杀”关注标签去重计数',
+  'other.total': '重点人员按“其他”关注标签去重计数',
   'preventionSexual.eduTotal': '“防性侵”业务维度的宣教活动覆盖人次',
   'suicide.activities': '“防自杀”业务维度的宣教活动场次',
   'suicide.participants': '“防自杀”业务维度的宣教活动覆盖人次',

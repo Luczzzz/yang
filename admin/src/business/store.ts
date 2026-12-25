@@ -328,7 +328,12 @@ export const useBusiness = defineStore('business', () => {
           })
           return false
         }
-        ElMessage.error(error.message)
+        const payload = error.payload as Record<string, unknown> | undefined
+        if (payload?.error === 'unknown_command') {
+          ElMessage.error('当前后台 API 版本不支持此操作。请同步更新后台与 API 服务后重试；本次修改未保存。')
+        } else {
+          ElMessage.error(error.message)
+        }
         return false
       }
       ElMessage.error('网络异常，操作结果未确认，已尝试刷新最新数据')

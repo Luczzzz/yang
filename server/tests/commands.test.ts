@@ -12,6 +12,7 @@ import type { Actor } from '../src/domain/workflow.ts'
 import {
   applyCommand,
   buildProjection,
+  commandNames,
   resolveCommandName,
   resetBusinessSnapshot
 } from '../src/business/service.ts'
@@ -31,6 +32,23 @@ function expectAppError(fn: () => unknown, status: number, code?: string) {
     return true
   })
 }
+
+test('大屏基础数据前端使用的保存与导入命令均已注册', () => {
+  const registered = new Set(commandNames())
+  for (const name of ['saveScreenData', 'importScreenData']) {
+    assert.ok(registered.has(name), `缺少后台命令：${name}`)
+  }
+  const db = seed(Date.now())
+  const config = testConfig()
+  const saved = applyCommand(db, admin, config, 'saveScreenData', {
+    input: { rows: [{ key: 'basic.student', value: 321 }] }
+  }) as { values: Record<string, number> }
+  assert.equal(saved.values['basic.student'], 321)
+  const imported = applyCommand(db, admin, config, 'importScreenData', {
+    input: { fileName: '基础数据.xlsx', rows: [{ key: 'basic.student', value: 654 }] }
+  }) as { values: Record<string, number> }
+  assert.equal(imported.values['basic.student'], 654)
+})
 
 test('saveRecord accepts {row}, {input} and save alias; only platform admin may write records', () => {
   const db = seed(Date.now())

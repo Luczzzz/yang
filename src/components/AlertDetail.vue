@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import DialogFrame from './DialogFrame.vue'
 import { dimOf, mapFull } from '../data/alerts.js'
 const props = defineProps({ alert: Object })
-const emit = defineEmits(['close', 'more'])
+const emit = defineEmits(['close'])
 /* 共享 API 的预警是脱敏投影：没有人员身份、地点与推送渠道 */
 const shared = computed(() => props.alert.live === true)
 const caption = computed(() =>
@@ -69,8 +69,7 @@ const description = computed(() => {
       </div>
     </div>
     <div class="am-ft">
-      <button v-if="!shared" class="dm-btn ghost" id="amMore" @click="emit('more')">查看全部预警记录</button
-      ><button class="dm-btn" id="amOk" @click="emit('close')">知 道 了</button>
+      <button class="dm-btn" id="amOk" @click="emit('close')">知 道 了</button>
     </div>
   </DialogFrame>
 </template>

@@ -29,7 +29,7 @@ export function emptyScreenData(): ScreenDataState {
 }
 
 export const automaticScreenKeys = [
-  'preventionSexual.total', 'crime.total', 'suicide.total',
+  'preventionSexual.total', 'crime.total', 'suicide.total', 'other.total',
   'preventionSexual.eduTotal', 'suicide.activities', 'suicide.participants',
   'suicide.visits'
 ] as const
@@ -48,7 +48,7 @@ counts('基本情况', 'basic', [
   ['specialSchool', '专门学校学生', 0], ['specialSchoolTotal', '专门学校学生累计', 0]
 ])
 counts('防性侵', 'preventionSexual', [
-  ['eduFemale', '女学生宣教人次', 1198], ['eduMale', '男学生宣教人次', 999],
+  ['eduFemale', '女学生宣教人次', 142], ['eduMale', '男学生宣教人次', 120],
   ['keyTalk', '约谈异常交往', 15], ['keyClue', '预警线索处置', 21],
   ['suspectTalk', '约谈可疑校外人员数', 0],
   ['joint.month', '协同处置月内数量', 0], ['joint.total', '协同处置累计数量', 0]
@@ -80,11 +80,11 @@ for (const [group, prefix, pairs] of [
   })
 }
 
-const trendDefaults: [string, string, number[][]][] = [
-  ['sex', '防性侵', [[12,18,15,22,19,26],[10,14,16,18,17,21],[18,22,20,24,21,16],[16,20,18,22,20,16],[15,18,19,21,20,19]]],
-  ['sui', '防自杀', [[8,12,10,15,13,18],[7,9,11,12,14,15],[14,17,15,18,13,9],[12,15,13,16,12,9],[13,15,16,17,14,12]]],
-  ['crime', '防犯罪', [[22,28,26,34,30,38],[20,24,26,28,31,33],[24,29,26,30,25,17],[20,25,22,27,23,16],[22,26,27,28,24,20]]],
-  ['other', '其他', [[10,13,11,15,12,14],[9,11,12,13,12,15],[8,11,9,12,10,7],[7,9,8,10,9,7],[8,10,10,11,9,8]]]
+export const trendDefaults: [string, string, number[][]][] = [
+  ['sex', '防性侵', [[22,19,17,14,12,9],[26,24,21,19,17,15],[18,22,20,24,21,16],[16,20,18,22,20,16],[15,18,19,21,20,19]]],
+  ['sui', '防自杀', [[14,12,11,9,7,6],[18,16,14,13,11,9],[14,17,15,18,13,9],[12,15,13,16,12,9],[13,15,16,17,14,12]]],
+  ['crime', '防犯罪', [[34,30,27,23,20,16],[38,36,33,30,26,23],[24,29,26,30,25,17],[20,25,22,27,23,16],[22,26,27,28,24,20]]],
+  ['other', '其他', [[12,11,9,8,6,4],[15,14,13,11,10,8],[8,11,9,12,10,7],[7,9,8,10,9,7],[8,10,10,11,9,8]]]
 ]
 const seriesKeys = ['case.current', 'case.previous', 'warn.warn', 'warn.handled', 'warn.previous']
 const seriesNames = ['本年案件', '上年案件', '本年预警', '已处置', '上年预警']

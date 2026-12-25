@@ -25,6 +25,7 @@
     'preventionSexual.total': '防性侵关注人员总数',
     'crime.total': '防犯罪关注人员总数',
     'suicide.total': '防自杀关注人员总数',
+    'other.total': '其他关注人员总数',
     'preventionSexual.eduTotal': '防性侵宣教总人次',
     'suicide.activities': '防自杀宣教活动场次',
     'suicide.participants': '防自杀宣教覆盖人次',

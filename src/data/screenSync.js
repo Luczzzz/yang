@@ -4,7 +4,7 @@ import { POLL_MS, fetchScreenOverview, fetchScreenAlerts } from '../api/screen.j
 /**
  * 大屏共享数据状态：每 30 秒轮询两个只读接口。
  * 接口依赖同源后台登录会话 Cookie；未登录或被登出时返回 401，界面回退到静态演示数据并引导先登录后台。
- * 任一次请求失败都不会清空上一次成功结果。
+ * 网络故障保留上次汇总；会话失效清空共享数据，不保留上一个账号的明细。
  */
 export const screenState = reactive({
   ready: false,
@@ -54,8 +54,14 @@ async function poll() {
     const unauthorized = [overview, alerts].some(
       (result) => result.status === 'rejected' && result.reason?.status === 401,
     )
-    screenState.authRequired =
-      unauthorized && !(overview.status === 'fulfilled' && alerts.status === 'fulfilled')
+    screenState.authRequired = unauthorized
+    if (unauthorized) {
+      screenState.overview = screenState.alerts = null
+      screenState.overviewAt = screenState.alertsAt = 0
+      screenState.overviewOk = screenState.alertsOk = false
+    } else if (!screenState.overviewOk && screenState.overview) {
+      screenState.overview.details = null
+    }
     screenState.error = errors.join('；')
   } catch (error) {
     /* 兜底：任何意外异常都不能中断定时器或页面渲染 */

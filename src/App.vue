@@ -1,5 +1,5 @@
 <script setup>
-import { ref, provide, onMounted, onBeforeUnmount, shallowRef } from 'vue'
+import { computed, ref, provide, onMounted, onBeforeUnmount, shallowRef, watch } from 'vue'
 import VScaleScreen from 'v-scale-screen'
 import IconSprite from './components/IconSprite.vue'
 import ScreenHeader from './components/ScreenHeader.vue'
@@ -10,9 +10,8 @@ import DialogFrame from './components/DialogFrame.vue'
 import DetailTable from './components/DetailTable.vue'
 import AlertDetail from './components/AlertDetail.vue'
 import { demo, NOANIM } from './demo.js'
-import { startScreenSync, stopScreenSync } from './data/screenSync.js'
+import { screenState, startScreenSync, stopScreenSync } from './data/screenSync.js'
 import { TIP_MAP } from './data/metrics.js'
-import { resolveMetric } from './data/liveMetrics.js'
 import { detailFor } from './data/details.js'
 import { mapFull, DIMS } from './data/alerts.js'
 
@@ -25,14 +24,12 @@ function clockTime() {
 const clock = ref(clockTime())
 const progress = ref(NOANIM ? 1 : 0)
 const dialog = shallowRef(null)
+const detail = computed(() => dialog.value?.path ? detailFor(dialog.value.path) : null)
+watch(detail, (current) => {
+  if (!current && dialog.value?.path) dialog.value = null
+})
 function openDetail(path, query = '') {
-  if (resolveMetric(path).source === 'manual') {
-    const detail = detailFor(path, { manual: true })
-    if (detail) dialog.value = { manual: detail }
-    return
-  }
-  const detail = detailFor(path)
-  if (detail) dialog.value = { detail, query }
+  if (detailFor(path)) dialog.value = { path, query }
 }
 function openTip(key) {
   if (Object.hasOwn(TIP_MAP, key)) dialog.value = { tip: TIP_MAP[key] }
@@ -53,8 +50,13 @@ onMounted(() => {
     }
     frame = requestAnimationFrame(animate)
   }
-  if (demo.has('dmdemo'))
-    openDetail(demo.get('dmdemo') || 'preventionSexual.keyTalk', demo.get('dmq') || '')
+  if (demo.has('dmdemo')) {
+    const openDemoDetail = () => {
+      if (!dialog.value) openDetail(demo.get('dmdemo') || 'preventionSexual.total', demo.get('dmq') || '')
+    }
+    if (screenState.ready) openDemoDetail()
+    else watch(() => screenState.ready, openDemoDetail, { once: true })
+  }
   if (demo.has('helptip')) openTip(demo.get('helptip') || 'student')
 })
 onBeforeUnmount(() => {
@@ -87,8 +89,8 @@ onBeforeUnmount(() => {
         </main>
       </div>
       <DetailTable
-        v-if="dialog?.detail"
-        :detail="dialog.detail"
+        v-if="detail"
+        :detail="detail"
         :initial-query="dialog.query"
         @close="dialog = null"
       />
@@ -96,21 +98,7 @@ onBeforeUnmount(() => {
         v-else-if="dialog?.alert"
         :alert="dialog.alert"
         @close="dialog = null"
-        @more="openDetail(dialog.alert.type.path)"
       />
-      <DialogFrame
-        v-else-if="dialog?.manual"
-        prefix="mdm"
-        :title="dialog.manual.title"
-        width="560px"
-        @close="dialog = null"
-      >
-        <div class="hm-body">
-          <div class="hm-txt" id="mdmTxt">
-            <div class="hm-intro">{{ dialog.manual.message }}</div>
-          </div>
-        </div>
-      </DialogFrame>
       <DialogFrame
         v-else-if="dialog?.tip"
         prefix="hm"

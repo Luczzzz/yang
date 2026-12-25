@@ -1,17 +1,17 @@
 /**
  * 大屏只读接入共享 API（口径依据 .scratch/shared-backend-mysql/spec.md）
  *
- * 只接后台实体能准确支持的统计，其余指标在界面保持“演示数据”标注：
+ * 只接后台实体能准确支持的统计，其余指标和历史趋势在界面保持“演示数据”标注：
  *   - 人员：重点人员按关注标签去重计数（一人多标签分别计入各标签）
  *   - 宣教活动：场次数与覆盖人次（同一人参加两场记两人次）
  *   - 走访：走访记录次数
  *   - 预警：流水列表、近 7 日条数、待处置条数
- * 后台没有全量人口、旧细分口径、历史快照与地图坐标，这些继续使用静态演示数据。
+ * 后台没有全量人口、旧细分口径、历史快照与地图坐标，这些继续使用静态演示数据。共享明细仅随概览发给平台管理员，且只含脱敏重点人员、活动和走访列。
  *
  * 请求约定：
  *   - 两个只读接口 GET /api/screen/overview、GET /api/screen/alerts，同源 Cookie（credentials: 'same-origin'）。
  *   - 大屏接口需要已登录的测试账号会话（同源 Cookie）；未登录返回 401，由调用方回退演示数据或引导登录。
-  - 服务端只返回脱敏的合成演示投影（demo: true），不含人员姓名/来源记录。
+ *   - 平台管理员的概览包含同一快照的脱敏业务明细，不含完整人员姓名、档案编号或来源记录。
  *   - 任一字段缺失、为 null 或类型不符时，只让该指标回退为演示数据，不影响其他字段。
  *
  * 规范化后的接口结构：
@@ -252,6 +252,7 @@ export function normalizeOverview(input) {
       last7Days: countOf(pick(alertObj, ...ALERT_WEEK_KEYS)),
       pending: countOf(pick(alertObj, ...ALERT_PENDING_KEYS)),
     },
+    details: raw.details ?? null,
     manualData: normalizeManualData(pick(raw, 'manualData')),
   }
 }

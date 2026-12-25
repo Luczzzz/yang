@@ -106,6 +106,25 @@ test('基础数据批量导入整批验证并保留批次，不允许覆盖自�
   assert.deepEqual(state.batches[0].importedBy, { id: 'admin-1', name: '平台管理员' })
 })
 
+test('大屏业务明细仅平台管理员可读，人员和走访只返回脱敏列', () => {
+  const db = seed()
+  const now = Date.now()
+  assert.equal(buildScreenOverview(db, now).details, null)
+  for (const actor of (db.workflow?.staff ?? []).filter(a => a.role !== 'platform_admin')) {
+    assert.equal(buildScreenOverview(db, now, actor).details, null)
+  }
+  assert.throws(() => buildScreenOverview(db, now, { ...admin, id: 'unit-1' }), /身份与人员目录不一致/)
+  const { details, people, activities, visits } = buildScreenOverview(db, now, admin)
+  assert.ok(details)
+  assert.equal(details.people.filter(p => p.tags.includes('防性侵')).length, people.byTag['防性侵']!)
+  assert.deepEqual(Object.keys(details.people[0]!).sort(), ['age', 'care', 'maskedName', 'sex', 'tags', 'unit'])
+  assert.ok(details.people.every(p => p.maskedName.endsWith('**')))
+  assert.deepEqual(Object.keys(details.visits[0]!).sort(), ['category', 'date', 'maskedName', 'method', 'outcome'])
+  assert.equal(details.visits.length, visits.byCategory['防自杀'])
+  const sex = details.activities.filter(a => a.category === '防性侵')
+  assert.equal(sex.reduce((n, a) => n + a.count, 0), activities.byCategory['防性侵']!.participants)
+})
+
 test('大屏预警统计按触发时间给出近7日条数', () => {
   const now = Date.now()
   const db = seed(now)

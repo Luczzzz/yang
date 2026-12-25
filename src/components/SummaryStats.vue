@@ -11,7 +11,7 @@ import {
 
 const dim = defineModel({ type: String, required: true })
 const scopes = [
-  { key: 'all', name: '基本情况', icon: 'i-dots', color: '#5CD5FF' },
+  { key: 'all', name: '基本情况', icon: 'i-chart', color: '#5CD5FF' },
   { key: 'sex', name: DIMS.sex.n, ...DIMS.sex },
   { key: 'sui', name: DIMS.sui.n, ...DIMS.sui },
   { key: 'crime', name: DIMS.crime.n, ...DIMS.crime },
@@ -32,6 +32,7 @@ const groupsByDim = {
     {
       no: '1',
       title: '基本情况',
+      cols: 6,
       items: [
         {
           label: '在校生',
@@ -54,11 +55,13 @@ const groupsByDim = {
     },
     {
       no: '2',
-      title: '风险专题',
+      title: '重点人员（启用中）',
+      cols: 4,
       items: [
         { label: '防性侵', path: 'preventionSexual.total' },
         { label: '防自杀', path: 'suicide.total' },
         { label: '防犯罪', path: 'crime.total' },
+        { label: '其他', path: 'other.total' },
       ],
     },
   ],
@@ -86,6 +89,7 @@ const groupsByDim = {
       title: '管控重点人员',
       cols: 2,
       items: [
+        { label: '重点人员', path: 'preventionSexual.total' },
         { label: '约谈异常交往', path: 'preventionSexual.keyTalk' },
         { label: '预警线索处置', path: 'preventionSexual.keyClue' },
         { label: '约谈可疑校外人员数', path: 'preventionSexual.suspectTalk' },
@@ -105,6 +109,7 @@ const groupsByDim = {
       no: '1',
       title: '基础情况',
       items: [
+        { label: '重点人员', path: 'crime.total' },
         { label: '失学辍学', path: 'crime.dropout' },
         { label: '初中毕业闲散', path: 'crime.idle' },
         { label: '前科人员', path: 'crime.previous' },
@@ -143,7 +148,7 @@ const groupsByDim = {
       no: '1',
       title: '基础情况',
       items: [
-        { label: '关注人员', path: 'suicide.total' },
+        { label: '重点人员', path: 'suicide.total' },
         { label: '教育局报送', path: 'suicide.education' },
         { label: '卫健数据分析', path: 'suicide.health' },
         { label: '涉W自杀警情', path: 'suicide.police' },
@@ -201,12 +206,12 @@ const groupsByDim = {
 const SOURCE_ITEM_TITLE = {
   shared: '共享数据：来自后台实体统计',
   manual: '人工维护：来自基础数据维护值，暂无明细',
-  demo: '演示数据：后台没有对应实体或口径',
+  demo: '演示数据：未接入对应业务统计',
 }
 const SOURCE_GROUP_TITLE = {
   shared: '该组指标来自共享演示环境的后台实体统计',
   manual: '该组指标来自基础数据的人工维护值，暂无明细',
-  demo: '该组指标为合成演示数据，后台没有对应实体或口径',
+  demo: '该组指标为合成演示数据，未接入对应业务统计',
 }
 const groups = computed(() =>
   (groupsByDim[dim.value] ?? groupsByDim.all).map((group) => {
@@ -222,7 +227,7 @@ const groups = computed(() =>
       return { ...item, source: summary.source, sources, summary, pairSources }
     })
     const summary = summarizeSourceItems(items.map((item) => item.source))
-    return { ...group, items, summary, source: summary.source }
+    return { ...group, cols: colsFor(group), items, summary, source: summary.source }
   }),
 )
 const sourceLabel = (group) => group.summary.label
@@ -246,17 +251,8 @@ const sourceTitle = (group) => {
   if (mixed.length) parts.push(`来源混合：${mixed.join('、')}`)
   return parts.join('；')
 }
-const chipClass = (group, item) => {
-  if (item.source === 'mixed') return { pair: item.pairs, mixed: true }
-  if (group.source === 'mixed')
-    return {
-      pair: item.pairs,
-      shared: item.source === 'shared',
-      manual: item.source === 'manual',
-      demo: item.source === 'demo',
-    }
-  return { pair: item.pairs }
-}
+const chipClass = (group, item) =>
+  group.source === 'mixed' || item.source === 'mixed' ? item.source : undefined
 const chipTitle = (group, item) => {
   if (item.pairSources) {
     const first = item.pairSources[0]?.source
@@ -293,18 +289,17 @@ const colsFor = (group) => {
         :aria-pressed="dim === scope.key"
         @click="dim = scope.key"
       >
-        <svg class="ic"><use :href="`#${scope.icon}`" /></svg>
+        <svg class="ic" aria-hidden="true"><use :href="`#${scope.icon}`" /></svg>
         <span>{{ scope.name }}</span>
       </button>
     </nav>
 
+    <div class="scope-heading">
+      <span>{{ activeScope.name }}</span>
+      <span class="scope-caption">关键指标</span>
+    </div>
     <div class="basic-panel">
-      <div class="scope-heading">
-        <span class="scope-mark" :style="{ backgroundColor: activeScope.color, color: activeScope.color }"></span>
-        <span>{{ activeScope.name }}</span>
-        <span class="scope-caption">关键指标</span>
-      </div>
-      <div class="kpi-groups" :style="{ gridTemplateColumns: `repeat(${groups.length}, minmax(0, 1fr))` }">
+      <div class="kpi-groups" :class="{ overview: dim === 'all' }">
         <div v-for="group in groups" :key="group.title" class="kpi-group">
           <div class="kpi-group-h">
             <i v-if="group.no" class="no">{{ group.no }}.</i><span>{{ group.title }}</span>
@@ -313,23 +308,16 @@ const colsFor = (group) => {
           <div
             class="kpi-items"
             :class="{
-              dense:
-                (group.items.some((item) => item.pairs) && group.items.length > 3) ||
-                group.items.some((item) => item.notes),
+              compact: group.items.length > group.cols,
+              dense: group.cols === 1 && group.items.length > 3,
             }"
-            :style="{ gridTemplateColumns: `repeat(${colsFor(group)}, minmax(0, 1fr))` }"
+            :style="{ gridTemplateColumns: `repeat(${group.cols}, minmax(0, 1fr))` }"
           >
             <div
               v-for="item in group.items"
               :key="item.label"
               class="kpi-chip"
-              :class="[
-                chipClass(group, item),
-                {
-                  'has-notes': item.notes,
-                  row: !item.pairs && group.items.some((other) => other.pairs),
-                },
-              ]"
+              :class="chipClass(group, item)"
               :title="chipTitle(group, item)"
             >
               <span class="lb">{{ item.label }}</span>

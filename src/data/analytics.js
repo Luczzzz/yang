@@ -1,4 +1,5 @@
 import { screenState } from './screenSync.js'
+import { trendDefaults } from '../../shared/screen-data.ts'
 
 /* 右侧趋势图：1-6 月，各专题分别维护预警与案件两组序列 */
 export const months = ['1月', '2月', '3月', '4月', '5月', '6月']
@@ -9,80 +10,24 @@ export const SCENARIOS = [
   { dim: 'crime', name: '防犯罪', color: '#FFC53D' },
 ]
 
-export const analytics = {
-  sex: {
-    case: {
-      title: '案件趋势',
-      currentName: '本年案件',
-      previousName: '上年案件',
-      current: [12, 18, 15, 22, 19, 26],
-      previous: [10, 14, 16, 18, 17, 21],
+// 与后台基础数据维护、导入模板共用默认序列；已保存月份仍按原值展示。
+export const analytics = Object.fromEntries(
+  trendDefaults.map(([dim, , [current, previous, warn, handled, previousWarn]]) => [
+    dim,
+    {
+      case: { title: '案件趋势', currentName: '本年案件', previousName: '上年案件', current, previous },
+      warn: {
+        title: '预警趋势',
+        warnName: '本年预警',
+        handledName: '已处置',
+        previousName: '上年同期',
+        warn,
+        handled,
+        previous: previousWarn,
+      },
     },
-    warn: {
-      title: '预警趋势',
-      warnName: '本年预警',
-      handledName: '已处置',
-      previousName: '上年同期',
-      warn: [18, 22, 20, 24, 21, 16],
-      handled: [16, 20, 18, 22, 20, 16],
-      previous: [15, 18, 19, 21, 20, 19],
-    },
-  },
-  sui: {
-    case: {
-      title: '案件趋势',
-      currentName: '本年案件',
-      previousName: '上年案件',
-      current: [8, 12, 10, 15, 13, 18],
-      previous: [7, 9, 11, 12, 14, 15],
-    },
-    warn: {
-      title: '预警趋势',
-      warnName: '本年预警',
-      handledName: '已处置',
-      previousName: '上年同期',
-      warn: [14, 17, 15, 18, 13, 9],
-      handled: [12, 15, 13, 16, 12, 9],
-      previous: [13, 15, 16, 17, 14, 12],
-    },
-  },
-  crime: {
-    case: {
-      title: '案件趋势',
-      currentName: '本年案件',
-      previousName: '上年案件',
-      current: [22, 28, 26, 34, 30, 38],
-      previous: [20, 24, 26, 28, 31, 33],
-    },
-    warn: {
-      title: '预警趋势',
-      warnName: '本年预警',
-      handledName: '已处置',
-      previousName: '上年同期',
-      warn: [24, 29, 26, 30, 25, 17],
-      handled: [20, 25, 22, 27, 23, 16],
-      previous: [22, 26, 27, 28, 24, 20],
-    },
-  },
-  other: {
-    case: {
-      title: '案件趋势',
-      currentName: '本年案件',
-      previousName: '上年案件',
-      current: [10, 13, 11, 15, 12, 14],
-      previous: [9, 11, 12, 13, 12, 15],
-    },
-    warn: {
-      title: '预警趋势',
-      warnName: '本年预警',
-      handledName: '已处置',
-      previousName: '上年同期',
-      warn: [8, 11, 9, 12, 10, 7],
-      handled: [7, 9, 8, 10, 9, 7],
-      previous: [8, 10, 10, 11, 9, 8],
-    },
-  },
-}
+  ]),
+)
 
 const SERIES_KEYS = {
   case: [

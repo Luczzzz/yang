@@ -49,7 +49,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function assertActorInStaff(db: Database, actor: Actor) {
+export function assertActorInStaff(db: Database, actor: Actor) {
   const staff = db.workflow?.staff ?? initialStaff()
   const member = staff.find((item) => item.id === actor.id)
   if (!member) throw forbidden('账号对应的人员目录记录不存在，请联系平台管理员')
@@ -346,7 +346,7 @@ export function mapDomainError(error: unknown): AppError {
 export function resolveCommandName(rawName: string) {
   const requestedName = rawName.trim()
   const name = aliases[requestedName] ?? requestedName
-  if (!(name in commands) && name !== 'resetDemoData') {
+  if (!Object.hasOwn(commands, name) && name !== 'resetDemoData') {
     throw badRequest(`未知命令：${requestedName}`, 'unknown_command')
   }
   return { requestedName, name }

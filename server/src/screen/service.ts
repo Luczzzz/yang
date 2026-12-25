@@ -3,7 +3,7 @@ import { withReadSnapshot } from '../db/pool.ts'
 import { AppError } from '../errors.ts'
 import { categories, careStates, levels, methods, outcomes } from '../domain/model.ts'
 import type { Database, Entry, Person } from '../domain/model.ts'
-import type { TaskState, WorkflowAlert, WorkflowTask } from '../domain/workflow.ts'
+import type { Actor, TaskState, WorkflowAlert, WorkflowTask } from '../domain/workflow.ts'
 import { isOverdueTask } from '../domain/workflow.ts'
 import { loadSnapshot } from '../business/repository.ts'
 
@@ -123,7 +123,12 @@ function alertFacts(db: Database) {
   })
 }
 
-export function buildScreenOverview(db: Database, nowMs = Date.now()) {
+function maskedName(name: string) {
+  const chars = Array.from(name.trim())
+  return chars.length > 1 ? `${chars[0]}**` : '**'
+}
+
+export function buildScreenOverview(db: Database, nowMs = Date.now(), actor?: Actor) {
   const persons = db.rows.filter(isPerson)
   const activePersons = persons.filter((person) => person.active)
   const activities = db.rows.filter(isActivity)
@@ -131,6 +136,27 @@ export function buildScreenOverview(db: Database, nowMs = Date.now()) {
   const alerts = db.workflow?.alerts ?? []
   const tasks = db.workflow?.tasks ?? []
   const facts = alertFacts(db)
+
+  // 与汇总使用同一快照。只为有档案查看权的账号提供脱敏列，不传播完整业务对象。
+  function businessDetails() {
+    if (actor?.role !== 'platform_admin') return null
+    const member = (db.workflow?.staff ?? []).find(item => item.id === actor.id)
+    if (!member || member.name !== actor.name || member.role !== actor.role || member.role !== 'platform_admin') {
+      throw new AppError(403, 'forbidden', '账号身份与人员目录不一致')
+    }
+    const names = new Map(persons.map(person => [person.id, maskedName(person.name)]))
+    return {
+      people: activePersons.map(({ name, sex, age, unit, care, tags }) => ({
+        maskedName: maskedName(name), sex, age, unit, care, tags
+      })),
+      activities: activities.filter(a => a.category === '防性侵' || a.category === '防自杀')
+        .map(({ category, name, date, unit, count }) => ({ category, name, date, unit, count })),
+      visits: visits.filter(v => v.category === '防自杀')
+        .map(({ personId, category, date, method, outcome }) => ({
+          maskedName: names.get(personId) ?? '—', category, date, method, outcome
+        }))
+    }
+  }
 
   const byCare: Record<string, number> = Object.fromEntries(careStates.map((state) => [state, 0]))
   const byUnit: Record<string, number> = {}
@@ -178,6 +204,7 @@ export function buildScreenOverview(db: Database, nowMs = Date.now()) {
     // 大屏通用投影：字段名与 src/api/screen.js 规范化后的结构一致
     demo: true,
     demoNotice,
+    details: businessDetails(),
     manualData: db.screenData
       ? { values: db.screenData.values, updatedAt: db.screenData.updatedAt }
       : null,
@@ -186,7 +213,7 @@ export function buildScreenOverview(db: Database, nowMs = Date.now()) {
       active: activePersons.length,
       all: persons.length,
       inactive: persons.length - activePersons.length,
-      byTag: countBy(activePersons, categories, (person) => person.tags),
+      byTag: countBy(activePersons, categories, (person) => [...new Set(person.tags)]),
       byCare,
       byUnit
     },
@@ -285,9 +312,9 @@ async function loadShared(pool: DbPool) {
   })
 }
 
-export async function getScreenOverview(pool: DbPool, nowMs = Date.now()) {
+export async function getScreenOverview(pool: DbPool, nowMs = Date.now(), actor?: Actor) {
   const { db, meta } = await loadShared(pool)
-  return { ...buildScreenOverview(db, nowMs), revision: meta.revision }
+  return { ...buildScreenOverview(db, nowMs, actor), revision: meta.revision }
 }
 
 export async function getScreenAlerts(pool: DbPool, nowMs = Date.now()) {

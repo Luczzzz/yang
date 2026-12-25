@@ -1,28 +1,79 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { initialAlerts, nextAlert, DIMS } from '../src/data/alerts.js'
 import { detailFor, detailRows } from '../src/data/details.js'
-import { dashboardData } from '../src/data/metrics.js'
+import { metricValue } from '../src/data/metrics.js'
+import { resolveMetric } from '../src/data/liveMetrics.js'
+import { normalizeOverview } from '../src/api/screen.js'
+import { automaticScreenKeys, screenFields } from '../shared/screen-data.ts'
+import { seed } from '../server/src/domain/seed.ts'
+import { buildScreenOverview } from '../server/src/screen/service.ts'
+import { commandNames } from '../server/src/business/service.ts'
 
 const now = Date.UTC(2026, 8, 22, 6)
+const admin = { id: 'admin-1', name: '平台管理员', role: 'platform_admin' }
+const snapshot = (db) => normalizeOverview(buildScreenOverview(db, now, admin))
 
-test('64 个指标均可打开对应明细', () => {
-  const paths = []
-  function visit(path, value) {
-    if (typeof value === 'number') {
-      paths.push(path)
-      const detail = detailFor(path)
-      assert.equal(detail?.total, value, path)
-      assert.ok(detail.title)
-    } else if (typeof value === 'object') {
-      for (const [key, child] of Object.entries(value)) visit(`${path}.${key}`, child)
-    }
+test('后台注册命令与管理端具名命令契约一致', async () => {
+  const source = await readFile(new URL('../admin/src/api/business.ts', import.meta.url), 'utf8')
+  const contract = source.split('export type BusinessCommandMap = {')[1]?.split('\n}')[0]
+  assert.ok(contract, '管理端命令契约未找到')
+  const clientCommands = [...contract.matchAll(/^  ([A-Za-z][A-Za-z0-9]+): \{/gm)].map(match => match[1]).sort()
+  assert.deepEqual(clientCommands, commandNames().sort())
+})
+
+test('八项业务指标的离线值对应后台初始库，只有共享业务记录可打开明细', () => {
+  const overview = snapshot(seed(now))
+  for (const { key } of screenFields) assert.equal(detailFor(key, overview), null, key)
+  assert.equal(resolveMetric('other.total', overview).source, 'shared')
+  for (const key of automaticScreenKeys) {
+    const metric = resolveMetric(key, overview)
+    assert.equal(metric.source, 'shared')
+    assert.equal(metric.value, metricValue(key), key)
+    assert.equal(detailFor(key, null), null)
+    assert.equal(detailFor(key, { ...overview, details: null }), null)
+    const detail = detailFor(key, overview)
+    const result = detailRows(detail, 1, {})
+    const isCoverage = ['preventionSexual.eduTotal', 'suicide.participants'].includes(key)
+    assert.equal(isCoverage ? result.participants : result.total, metric.value, key)
+    assert.equal(result.rows.length, result.total)
   }
-  for (const [key, group] of Object.entries(dashboardData)) {
-    if (key !== 'trend') visit(key, group)
+})
+
+test('标签变更、重复标签与停用同步影响人数和名单，走访保留历史', () => {
+  const db = seed(now)
+  const person = db.rows.find(r => r.kind === 'person' && !r.tags.includes('防性侵'))
+  const path = 'preventionSexual.total'
+  const before = detailFor(path, snapshot(db)).rows.length
+  person.tags.push('防性侵', '防性侵')
+  const updated = snapshot(db)
+  assert.equal(resolveMetric(path, updated).value, before + 1)
+  assert.equal(detailFor(path, updated).rows.length, before + 1)
+  updated.details.people = []
+  assert.equal(detailFor(path, updated), null)
+  for (const row of db.rows) if (row.kind === 'person') row.active = false
+  const disabled = snapshot(db)
+  assert.equal(resolveMetric(path, disabled).value, 0)
+  assert.equal(detailFor(path, disabled), null)
+  assert.ok(detailFor('suicide.visits', disabled).rows.length)
+})
+
+test('筛选与分页只使用实际业务行，最后一页不补模拟记录', () => {
+  const db = seed(now)
+  for (const row of db.rows) if (row.kind === 'person') row.tags = ['防性侵']
+  db.rows.find(row => row.kind === 'person').active = false
+  const detail = detailFor('preventionSexual.total', snapshot(db))
+  assert.equal(detailRows(detail, 2, {}).rows.length, 9)
+  const query = { kw: '县教育局', sex: '男', st: '跟进中' }
+  const result = detailRows(detail, 1, query)
+  assert.ok(result.total > 0)
+  for (const row of result.rows) {
+    assert.equal(row[1], query.sex)
+    assert.equal(row[3], query.kw)
+    assert.equal(row[4], query.st)
   }
-  assert.equal(paths.length, 64)
-  assert.equal(detailFor('crime.warn.99.w'), null)
+  assert.equal(detailRows(detail, 1, { kw: '不存在的关键词' }).total, 0)
 })
 
 test('初始流水顺序、预警分类与待处置数量和原稿一致', () => {
@@ -36,31 +87,13 @@ test('初始流水顺序、预警分类与待处置数量和原稿一致', () =>
   }
 })
 
-test('模拟推送遵循当前筛选，预警可跳转到事件明细', () => {
+test('模拟推送遵循当前筛选，不跳转到合成明细', () => {
   for (const dim of ['all', ...Object.keys(DIMS)]) {
     for (let id = 20; id < 30; id++) {
       const alert = nextAlert(dim, id, now)
       assert.equal(alert.uid, id)
       if (dim !== 'all') assert.equal(alert.type.cat, dim)
-      assert.equal(detailFor(alert.type.path).type, 'event')
+      assert.equal(detailFor(alert.type.path), null)
     }
   }
-})
-
-test('明细按页生成，组合筛选可重现，支持空结果', () => {
-  const detail = detailFor('basic.student')
-  const first = detailRows(detail, 1, {})
-  assert.equal(first.total, 33478)
-  assert.equal(first.rows.length, 10)
-  assert.notDeepEqual(first.rows, detailRows(detail, 2, {}).rows)
-  assert.deepEqual(first, detailRows(detail, 1, {}))
-  const query = { kw: '松阳', sex: 2, st: 1 }
-  const result = detailRows(detail, 1, query)
-  assert.ok(result.total > 0)
-  for (const row of result.rows) {
-    assert.equal(row[1], '女')
-    assert.match(row[4], /松阳/)
-    assert.equal(row[5][0], '重点关注')
-  }
-  assert.equal(detailRows(detail, 1, { kw: '不存在的关键词' }).total, 0)
 })
